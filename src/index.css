@@ -427,7 +427,7 @@ details.ess .a { padding: 6px 16px 12px; text-align: justify; }
   border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
 .ha-toggle button.on { border-color: var(--gold); color: var(--gold); background: var(--gold-bg); }
 .ha-stage { position: relative; border-radius: 18px; overflow: hidden; background: #0b1e33;
-  border: 1px solid var(--line); aspect-ratio: 880 / 1082; max-width: 430px; margin-inline: auto; width: 100%; }
+  border: 1px solid var(--line); aspect-ratio: 880 / 1123; max-width: 430px; margin-inline: auto; width: 100%; }
 .ha-zoom { position: absolute; inset: 0; transition: transform .65s cubic-bezier(.22,.8,.3,1); }
 .ha-zoom img { width: 100%; height: 100%; display: block; }
 .ha-glow { position: absolute; aspect-ratio: 1; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
