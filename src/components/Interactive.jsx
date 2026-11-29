@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { canSpeak, speak, letterSound, meter, stopMeter, canMeter } from '../lib/sound';
 import Head, { HEAD_ZONES, ZONE_LETTERS } from './Head';
+import HeadArt from './HeadArt';
 import { Html } from './ui';
 
 const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -25,12 +26,22 @@ export function LetterChips({ l }) {
 }
 
 // The speech organs; tapping a zone shows (and lets you hear) its letters.
+// Two views of the same organs: the anatomical plate (animated, the point
+// glows and the view glides in) and the drawing (which shows tongue poses).
 export function MouthPicker({ hl, marks, ...pose }) {
   const [sel, setSel] = useState(null);
+  const [view, setView] = useState('art');
   const info = sel && ZONE_LETTERS[sel];
+  const pick = (k) => setSel(k === sel ? null : k);
   return (
     <>
-      <Head hl={hl} marks={marks} {...pose} sel={sel} onPick={(k) => setSel(k === sel ? null : k)} />
+      <div className="ha-toggle" role="group" aria-label="طريقة عرض جهاز النطق">
+        <button type="button" className={view === 'art' ? 'on' : ''} onClick={() => setView('art')}>الصورة التشريحية</button>
+        <button type="button" className={view === 'draw' ? 'on' : ''} onClick={() => setView('draw')}>الرسم التخطيطي</button>
+      </div>
+      {view === 'art'
+        ? <HeadArt hl={hl} {...pose} sel={sel} onPick={pick} />
+        : <Head hl={hl} marks={marks} {...pose} sel={sel} onPick={pick} />}
       {info ? (
         <div className="dg-zone">
           <div className="dg-zone-h">{HEAD_ZONES[sel].name}<button type="button" className="dg-x" aria-label="إغلاق" onClick={() => setSel(null)}>×</button></div>

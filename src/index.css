@@ -420,3 +420,29 @@ details.ess .a { padding: 6px 16px 12px; text-align: justify; }
 .tongue-top .tt-lead { stroke: #0b5d4f; stroke-width: 1; fill: none; }
 .tongue-top .tt-pill { fill: #0b5d4f; }
 .tongue-top .tt-lbl { font-family: 'Cairo',sans-serif; font-weight: 800; font-size: 11px; fill: #fff; }
+
+/* ---------- the anatomical plate (HeadArt) ---------- */
+.ha-toggle { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; }
+.ha-toggle button { font-family: 'Cairo',sans-serif; font-weight: 700; font-size: 13px; padding: 6px 14px;
+  border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.ha-toggle button.on { border-color: var(--gold); color: var(--gold); background: var(--gold-bg); }
+.ha-stage { position: relative; border-radius: 18px; overflow: hidden; background: #0b1e33;
+  border: 1px solid var(--line); aspect-ratio: 880 / 1082; max-width: 430px; margin-inline: auto; width: 100%; }
+.ha-zoom { position: absolute; inset: 0; transition: transform .65s cubic-bezier(.22,.8,.3,1); }
+.ha-zoom img { width: 100%; height: 100%; display: block; }
+.ha-glow { position: absolute; aspect-ratio: 1; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255,205,92,.95) 0%, rgba(233,180,76,.55) 42%, rgba(233,180,76,0) 70%);
+  transform: translate(-50%,-50%); animation: ha-pulse 1.7s ease-in-out infinite; }
+.ha-glow.sel { background: radial-gradient(circle, rgba(255,220,130,1) 0%, rgba(233,180,76,.7) 45%, rgba(233,180,76,0) 72%);
+  box-shadow: 0 0 0 2px rgba(255,214,110,.65), 0 0 34px 10px rgba(233,180,76,.45); }
+@keyframes ha-pulse { 0%,100% { transform: translate(-50%,-50%) scale(.84); opacity: .7; } 50% { transform: translate(-50%,-50%) scale(1.07); opacity: 1; } }
+.ha-flow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ha-flow path { fill: none; stroke: #ffd66e; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 3.5 2.5;
+  animation: ha-dash 1s linear infinite; filter: drop-shadow(0 0 2px rgba(255,205,92,.8)); }
+@keyframes ha-dash { to { stroke-dashoffset: -6; } }
+.ha-tap { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%;
+  background: transparent; border: none; cursor: pointer; padding: 0; }
+.ha-tap.on { box-shadow: inset 0 0 0 2px rgba(255,214,110,.9); }
+.ha-pill { position: absolute; transform: translate(-50%,-150%); background: var(--gold); color: #221a05;
+  font-family: 'Noto Naskh Arabic',serif; font-weight: 700; font-size: 19px; line-height: 1.5;
+  padding: 1px 12px; border-radius: 999px; pointer-events: none; box-shadow: 0 2px 10px rgba(0,0,0,.35); z-index: 3; }
