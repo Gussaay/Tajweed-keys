@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronLeft, CircleUserRound, ClipboardList, Image, KeyRound, Layers, ListChecks, PenLine } from 'lucide-react';
+import { BookOpen, ChevronLeft, CircleUserRound, ClipboardList, Image, KeyRound, Layers, ListChecks, PenLine, Volume2 } from 'lucide-react';
 import { LESSONS, MODES, PAST } from '../data';
 import { store } from '../lib/store';
 import { arN } from '../lib/util';
@@ -81,6 +81,18 @@ export default function Home() {
               </button>
             ))}
           </div>
+        </section>
+
+        <section>
+          <button onClick={() => navigate('/sounds')}
+            className="surface w-full flex items-center gap-3 rounded-2xl p-4 text-right transition hover:shadow-md active:scale-[0.99]">
+            <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-brand-50 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300"><Volume2 size={24} /></span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-ui font-bold text-base">أصوات الحروف والمدود</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">كل حرف: مخرجه وطريقته على الصورة التشريحية، مع الصوت وعدّ الحركات</span>
+            </span>
+            <ChevronLeft size={20} className="text-muted shrink-0" />
+          </button>
         </section>
 
         <section>
