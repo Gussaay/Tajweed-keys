@@ -11,27 +11,27 @@ import { HEAD_ZONES } from './Head';
 // Zone points on the plate: x/y in % of the plate, r = glow radius in %.
 // Mapped by eye onto the artwork and checked against the anatomy.
 export const ART_ZONES = {
-  khayshum: { x: 66.0, y: 43.5, r: 10 },
-  hanak: { x: 63.0, y: 50.8, r: 10 },
-  jawf: { x: 60.0, y: 56.2, r: 14 },
-  'adna-halq': { x: 47.2, y: 54.5, r: 8 },
-  'aqsa-lisan': { x: 52.5, y: 57.8, r: 9 },
-  'wasat-lisan': { x: 57.5, y: 61.2, r: 9 },
-  'hafa-lisan': { x: 61.2, y: 62.2, r: 9 },
-  'taraf-lisan': { x: 66.2, y: 60.2, r: 8 },
-  asnan: { x: 68.5, y: 54.3, r: 7 },
-  shafatan: { x: 75.8, y: 58.5, r: 8 },
-  'wasat-halq': { x: 45.8, y: 63.5, r: 8 },
-  'aqsa-halq': { x: 48.8, y: 78.2, r: 9 },
+  khayshum: { x: 56.5, y: 15.0, r: 10 },
+  hanak: { x: 50.0, y: 29.6, r: 10 },
+  jawf: { x: 43.5, y: 40.4, r: 14 },
+  'adna-halq': { x: 15.7, y: 37.0, r: 8 },
+  'aqsa-lisan': { x: 27.2, y: 43.6, r: 9 },
+  'wasat-lisan': { x: 38.0, y: 50.4, r: 9 },
+  'hafa-lisan': { x: 45.2, y: 51.0, r: 9 },
+  'taraf-lisan': { x: 57.0, y: 48.4, r: 8 },
+  asnan: { x: 62.0, y: 36.6, r: 7 },
+  shafatan: { x: 77.8, y: 45.0, r: 8 },
+  'wasat-halq': { x: 12.6, y: 55.0, r: 8 },
+  'aqsa-halq': { x: 19.1, y: 84.4, r: 9 },
 };
 
 // Where each drawn pose articulates, as a point on the plate.
 const POSE_ART = {
-  tipUp: [65.5, 58.8], interdental: [67.2, 59.5], sibilant: [66.8, 61.0],
-  midUp: [57.5, 61.2], side: [57.5, 61.2], backUp: [55.5, 57.5],
-  velar: [54.8, 56.2], uvular: [51.8, 56.8], glottal: [48.8, 78.2], pharynx: [45.8, 63.5],
+  tipUp: [55.4, 45.6], interdental: [59.1, 47.0], sibilant: [58.3, 50.0],
+  midUp: [38.0, 50.4], side: [38.0, 50.4], backUp: [33.7, 43.0],
+  velar: [32.2, 40.4], uvular: [25.7, 41.6], glottal: [19.1, 84.4], pharynx: [12.6, 55.0],
 };
-const LIP_ART = { closed: [75.8, 58.5], labiodental: [73.5, 56.8], round: [76.5, 59.0] };
+const LIP_ART = { closed: [77.8, 45.0], labiodental: [72.8, 41.6], round: [79.3, 46.0] };
 
 export default function HeadArt({ pose = 'rest', lips = 'open', nasal = false, air = null, label, hl = [], sel = null, onPick = null }) {
   const zones = hl.filter((z) => ART_ZONES[z]);
@@ -51,13 +51,13 @@ export default function HeadArt({ pose = 'rest', lips = 'open', nasal = false, a
       >
         <img src={HEAD_ART} alt="مقطع تشريحي لجهاز النطق" draggable="false" />
         {air === 'oral' && (
-          <svg className="ha-flow" viewBox="0 0 100 128" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M76 75 C 82 74 88 71 93 65" />
+          <svg className="ha-flow" viewBox="0 0 100 139" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M78 63 C 84 62 90 59 95 53" />
           </svg>
         )}
         {air === 'nasal' && (
-          <svg className="ha-flow" viewBox="0 0 100 128" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M66 56 C 72 50 79 44 85 36" />
+          <svg className="ha-flow" viewBox="0 0 100 139" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M57 21 C 64 15 71 9 78 2" />
           </svg>
         )}
         {lit.map((z) => (
