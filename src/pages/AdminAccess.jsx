@@ -19,6 +19,75 @@ function useNode(path) {
   return v;
 }
 
+function Avatar({ p }) {
+  return (
+    <span aria-hidden="true" style={{
+      width: 42, height: 42, borderRadius: '50%', background: C, color: '#fff',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+      fontFamily: "'Cairo',sans-serif", fontWeight: 800, fontSize: 18,
+    }}>{(p.name || p.email || '؟').trim().charAt(0).toUpperCase()}</span>
+  );
+}
+
+function Supervisors({ people, admins, me, run }) {
+  const [q, setQ] = useState('');
+  const list = useMemo(() => Object.keys(admins || {})
+    .filter((uid) => admins[uid] === true)
+    .map((uid) => ({ uid, ...(people?.[uid] || {}) }))
+    .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || '')), [admins, people]);
+  const candidates = useMemo(() => Object.entries(people || {})
+    .filter(([uid, p]) => !admins?.[uid] && (!q.trim() || `${p.name || ''} ${p.email || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
+    .map(([uid, p]) => ({ uid, ...p }))
+    .sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 20), [people, admins, q]);
+  const add = (u) => run(async () => {
+    if (!window.confirm(`تعيين ${u.name || u.email} مشرفًا؟\nسيتمكن من إدارة الطلبات والمستخدمين والاشتراكات والمشرفين.`)) return null;
+    await set(ref(db, `admins/${u.uid}`), true);
+    setQ('');
+    return `أصبح ${u.name || u.email} مشرفًا.`;
+  });
+  const remove = (u) => run(async () => {
+    if (!window.confirm(`إزالة الإشراف عن ${u.name || u.email}؟`)) return null;
+    await set(ref(db, `admins/${u.uid}`), null);
+    return `أُزيل إشراف ${u.name || u.email}.`;
+  });
+  return (
+    <div className="card" style={{ '--c': C }}>
+      <h3>المشرفون ({arN(list.length)})</h3>
+      <ul className="space-y-2">
+        {list.map((u) => (
+          <li key={u.uid} className="adm-row" style={{ alignItems: 'center' }}>
+            <Avatar p={u} />
+            <div className="flex-1 min-w-0">
+              <p className="font-ui font-bold">{u.name || '—'}</p>
+              <p className="stat truncate" dir="ltr" style={{ textAlign: 'right' }}>{u.email || ''}</p>
+            </div>
+            <span className="chip" style={{ '--c': C }} aria-pressed="true">{u.uid === me ? 'مشرف · أنت' : 'مشرف'}</span>
+            {u.uid !== me && <button className="btn" onClick={() => remove(u)}>إزالة</button>}
+          </li>
+        ))}
+      </ul>
+      <p className="font-ui font-bold mt-4 mb-1">إضافة مشرف جديد</p>
+      <input className="field mb-2" placeholder="ابحثي بالاسم أو البريد بين المستخدمين المسجلين" value={q} onChange={(e) => setQ(e.target.value)} />
+      {q.trim() ? (
+        candidates.length ? (
+          <ul className="space-y-2">
+            {candidates.map((u) => (
+              <li key={u.uid} className="adm-row" style={{ alignItems: 'center' }}>
+                <Avatar p={u} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-ui font-bold">{u.name || '—'}</p>
+                  <p className="stat truncate" dir="ltr" style={{ textAlign: 'right' }}>{u.email || ''}</p>
+                </div>
+                <button className="btn pri" onClick={() => add(u)}>تعيين مشرفًا</button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="stat">لا يوجد مستخدم مسجل مطابق للبحث.</p>
+      ) : <p className="stat">ابحثي عن المستخدم المسجل بالاسم أو البريد، ثم عيّنيه مشرفًا بضغطة واحدة — دون الحاجة لتعديل قاعدة البيانات يدويًا.</p>}
+    </div>
+  );
+}
+
 function Requests({ reqs, people, config, run }) {
   const list = useMemo(() => Object.entries(reqs || {}).flatMap(([uid, rs]) =>
     Object.entries(rs || {}).map(([key, r]) => ({ uid, key, ...r }))).sort((a, b) => (b.at || 0) - (a.at || 0)), [reqs]);
@@ -141,7 +210,7 @@ function Settings({ raw, run }) {
 }
 
 export default function AdminAccess() {
-  const { admin } = useAuth();
+  const { admin, user } = useAuth();
   const reqs = useNode(admin ? 'unlock_requests' : 'none/x');
   const people = useNode(admin ? 'people' : 'none/x');
   const records = useNode(admin ? 'access' : 'none/x');
@@ -165,6 +234,7 @@ export default function AdminAccess() {
         {!admin ? <p className="card stat">هذه الصفحة للمشرفين فقط.</p> : (
           <>
             {msg && <p className="note" style={{ color: msg.ok ? 'var(--ok)' : 'var(--bad)' }}>{msg.t}</p>}
+            <Supervisors people={people} admins={admins} me={user?.uid} run={run} />
             <Requests reqs={reqs} people={people} config={config} run={run} />
             <Users people={people} records={records} config={config} admins={admins} run={run} />
             <Settings raw={raw} run={run} />

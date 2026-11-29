@@ -2,8 +2,9 @@
 //
 // 1. Over-the-air (web layer): CI publishes the built site as a zip with
 //    /latest/update.json { version, url, checksum, minNativeBuild }. The app
-//    downloads it in the background and Capgo switches to it the next time the
-//    app goes to the background or restarts. No APK download needed.
+//    downloads it and switches to it INSTANTLY — the web view reloads into
+//    the new version on the spot, like Easy Pedia. No APK download, no
+//    waiting for a restart or a background cycle.
 //    A bundle is only taken when its minNativeBuild <= the installed APK, so
 //    web code never runs on an APK that lacks a plugin it needs.
 // 2. New APK: when /native-version.json names a newer versionCode than the
@@ -71,8 +72,12 @@ export async function checkForUpdates() {
         const { bundles = [] } = await CapacitorUpdater.list();
         let b = bundles.find((x) => x.version === m.version && (x.status === 'pending' || x.status === 'success'));
         if (!b) b = await CapacitorUpdater.download({ url: m.url, version: m.version, checksum: m.checksum });
-        await CapacitorUpdater.next({ id: b.id });
+        // Instant apply: make the new bundle current and reload into it now.
+        // After the reload the running version equals the manifest's, so the
+        // next check is a no-op — no reload loop.
+        await CapacitorUpdater.set({ id: b.id });
         emit({ liveReady: { id: b.id, version: m.version } });
+        await CapacitorUpdater.reload().catch(() => window.location.reload());
       }
     }
     emit({ checkedAt: Date.now() });
@@ -97,6 +102,6 @@ export function startUpdates() {
   CapacitorUpdater.notifyAppReady().catch(() => {});
   setTimeout(checkForUpdates, 3000);
   CapApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive && Date.now() - (state.checkedAt || 0) > 6 * 3600 * 1000) checkForUpdates();
+    if (isActive && Date.now() - (state.checkedAt || 0) > 15 * 60 * 1000) checkForUpdates();
   });
 }
