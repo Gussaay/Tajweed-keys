@@ -1,9 +1,10 @@
 // A realistic anatomical plate of the speech organs (a sagittal section,
 // face to the right like the drawn Head), animated the way the 3D makhraj
-// videos are: the articulation point glows and pulses, and the view glides
-// in on it. Same props contract as Head (hl / pose / lips / nasal / air /
-// label / sel / onPick), so MouthPicker can offer both and the student can
-// switch: the plate for the real anatomy, the drawing for tongue poses.
+// videos are: for each sound, ONLY the organ that produces it glows and
+// pulses, and the view glides in on it — nothing else is marked. Same
+// props contract as Head (hl / pose / lips / nasal / air / label / sel /
+// onPick), so MouthPicker can offer both and the student can switch: the
+// plate for the real anatomy, the drawing for tongue poses.
 import { HEAD_ART } from '../data/headArt';
 import { HEAD_ZONES } from './Head';
 
@@ -38,7 +39,10 @@ export default function HeadArt({ pose = 'rest', lips = 'open', nasal = false, a
   const focus = selZone
     ? [ART_ZONES[selZone].x, ART_ZONES[selZone].y]
     : POSE_ART[pose] || LIP_ART[lips] || (zones.length === 1 ? [ART_ZONES[zones[0]].x, ART_ZONES[zones[0]].y] : null);
-  const lit = [...new Set([...zones, ...(selZone ? [selZone] : []), ...(nasal ? ['khayshum'] : [])])];
+  // One sound, one organ: light only the point that produces this sound —
+  // the tapped zone if there is one, else the figure's own point, else the
+  // nose for a nasal sound (ghunnah). Never several organs at once.
+  const lit = selZone ? [selZone] : zones.length ? [zones[0]] : nasal ? ['khayshum'] : [];
   return (
     <div className="ha-stage">
       <div
