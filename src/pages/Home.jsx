@@ -95,6 +95,19 @@ export default function Home() {
           </button>
         </section>
 
+
+        <section>
+          <button onClick={() => navigate('/memorize')}
+            className="surface w-full flex items-center gap-3 rounded-2xl p-4 text-right transition hover:shadow-md active:scale-[0.99]">
+            <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-amber-50 text-amber-600 text-2xl">⭐</span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-ui font-bold text-base">تحدي الحفظ</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">سور قصيرة بكلمات ملونة ومحو تدريجي ولعبة مراجعة، بصوت الحصري</span>
+            </span>
+            <ChevronLeft size={20} className="text-muted shrink-0" />
+          </button>
+        </section>
+
         <section>
           <h2 className="font-ui font-bold text-lg mb-2">الدروس</h2>
           <div className="space-y-2">

@@ -11,6 +11,7 @@ import Essay from './pages/Essay';
 import Past from './pages/Past';
 import Gallery from './pages/Gallery';
 import Sounds from './pages/Sounds';
+import Memorize from './pages/Memorize';
 import Account from './pages/Account';
 import UpdateBanner from './components/UpdateBanner';
 import AdminAccess from './pages/AdminAccess';
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/past" element={<Past />} />
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/sounds" element={<Sounds />} />
+        <Route path="/memorize" element={<Memorize />} />
         <Route path="/account" element={<Account />} />
         <Route path="/admin" element={<AdminAccess />} />
         <Route path="*" element={<Navigate to="/" replace />} />
