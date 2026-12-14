@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Mic, Moon, Play, Square } from 'lucide-react';
 import { SURAHS } from './Memorize';
+import { startGeminiLive } from '../lib/geminiLive';
 
 const norm = (w) => w.replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 
@@ -18,6 +19,8 @@ export default function Musammi() {
   const [prayer, setPrayer] = useState(false);
   const [exam, setExam] = useState(null);
   const recRef = useRef(null);
+  const liveRef = useRef(null);
+  const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('tajweed-gemini-key') || '');
   const audioRef = useRef(null);
   const stallRef = useRef(null);
 
@@ -37,8 +40,30 @@ export default function Musammi() {
     return () => clearTimeout(stallRef.current);
   }, [pos, prayer, listening]);
 
-  const stop = () => { recRef.current?.stop(); setListening(false); };
+  const stop = () => { recRef.current?.stop(); liveRef.current?.stop(); liveRef.current = null; setListening(false); };
+  const feedHeard = (text) => {
+    const heard = text.split(/\s+/).map(norm).filter(Boolean);
+    setPos((p) => {
+      let i = p;
+      for (const h of heard) {
+        if (i < words.length && norm(words[i].w) === h) { i += 1; setSlip(null); }
+        else if (i < words.length && h.length > 2) setSlip(words[i].w);
+      }
+      return i;
+    });
+  };
   const start = () => {
+    if (geminiKey.trim()) {
+      localStorage.setItem('tajweed-gemini-key', geminiKey.trim());
+      liveRef.current = startGeminiLive({
+        apiKey: geminiKey.trim(),
+        onTranscript: feedHeard,
+        onError: () => { setSlip('تعذر الاتصال بـGemini Live، تحقق من المفتاح'); setListening(false); },
+        onClose: () => setListening(false),
+      });
+      setListening(true);
+      return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { setSlip('المتصفح لا يدعم التعرف على الصوت'); return; }
     const rec = new SR();
@@ -108,6 +133,13 @@ export default function Musammi() {
           <button onClick={() => setExam({ ...exam, show: true })} className="mt-2 rounded-full bg-teal-700 px-4 py-1 font-ui font-bold text-white">أظهر الآية</button>
         </section>
       )}
+      <label className="block rounded-2xl bg-white p-3 shadow">
+        <span className="font-ui text-sm font-bold">مفتاح Gemini Live (اختياري، يبقى على هاتفك)</span>
+        <input type="password" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)}
+          placeholder="الصق مفتاحك من Google AI Studio"
+          className="mt-1 w-full rounded-xl border p-2 font-ui text-sm" dir="ltr" />
+        <span className="font-ui text-xs opacity-60">من غير مفتاح يشتغل التعرف الصوتي بتاع المتصفح</span>
+      </label>
       <p className="text-center font-ui text-xs opacity-60">اقرأ بصوتك والكلمات تتلون أخضر · الفتح بصوت الشيخ الحصري عبر EveryAyah</p>
     </main>
   );
