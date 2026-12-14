@@ -12,6 +12,7 @@ import Past from './pages/Past';
 import Gallery from './pages/Gallery';
 import Sounds from './pages/Sounds';
 import Memorize from './pages/Memorize';
+import Musammi from './pages/Musammi';
 import Account from './pages/Account';
 import UpdateBanner from './components/UpdateBanner';
 import AdminAccess from './pages/AdminAccess';
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="/gallery" element={<Gallery />} />
         <Route path="/sounds" element={<Sounds />} />
         <Route path="/memorize" element={<Memorize />} />
+        <Route path="/musammi" element={<Musammi />} />
         <Route path="/account" element={<Account />} />
         <Route path="/admin" element={<AdminAccess />} />
         <Route path="*" element={<Navigate to="/" replace />} />

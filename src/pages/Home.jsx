@@ -109,6 +109,18 @@ export default function Home() {
         </section>
 
         <section>
+          <button onClick={() => navigate('/musammi')}
+            className="surface w-full flex items-center gap-3 rounded-2xl p-4 text-right transition hover:shadow-md active:scale-[0.99]">
+            <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-teal-50 text-teal-700 text-2xl">🎙️</span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-ui font-bold text-base">المسمّع</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">سمّع بصوتك، الكلمات تتلون أخضر، وافتح عليّ بصوت الحصري</span>
+            </span>
+            <ChevronLeft size={20} className="text-muted shrink-0" />
+          </button>
+        </section>
+
+        <section>
           <h2 className="font-ui font-bold text-lg mb-2">الدروس</h2>
           <div className="space-y-2">
             {LESSONS.map((s) => {
