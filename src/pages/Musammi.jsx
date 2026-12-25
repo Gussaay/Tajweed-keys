@@ -7,6 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Mic, Moon, Play, Square } from 'lucide-react';
 import { SURAHS } from './Memorize';
 import { startGeminiLive } from '../lib/geminiLive';
+import { SUDANESE_RECITERS } from '../data/reciters';
+
+const RECITERS = [{ id: 'husary', name: 'الشيخ الحصري' }, ...Object.entries(SUDANESE_RECITERS).map(([id, r]) => ({ id, name: r.name }))];
 
 const norm = (w) => w.replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 
@@ -20,6 +23,7 @@ export default function Musammi() {
   const [exam, setExam] = useState(null);
   const recRef = useRef(null);
   const liveRef = useRef(null);
+  const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('tajweed-gemini-key') || '');
   const audioRef = useRef(null);
   const stallRef = useRef(null);
@@ -29,8 +33,22 @@ export default function Musammi() {
   const playAyah = (ayahNo) => {
     const pad = (v) => String(v).padStart(3, '0');
     audioRef.current?.pause();
-    audioRef.current = new Audio(`https://everyayah.com/data/Husary_128kbps/${pad(surah.n)}${pad(ayahNo)}.mp3`);
-    audioRef.current.play().catch(() => {});
+    const sud = SUDANESE_RECITERS[reciter];
+    const timing = sud?.surahs[String(surah.n)];
+    if (!sud || !timing?.ayat[String(ayahNo)]) {
+      audioRef.current = new Audio(`https://everyayah.com/data/Husary_128kbps/${pad(surah.n)}${pad(ayahNo)}.mp3`);
+      audioRef.current.play().catch(() => {});
+      return;
+    }
+    // Stream the full-surah recording and seek to the ayah; ayat joined
+    // to the next (<300ms gap) play through seamlessly as recited.
+    let endAyah = ayahNo;
+    while ((timing.joined || []).includes(endAyah) && timing.ayat[String(endAyah + 1)]) endAyah += 1;
+    const [start, end] = [timing.ayat[String(ayahNo)][0], timing.ayat[String(endAyah)][1]];
+    const audio = new Audio(`https://archive.org/download/${sud.item}/${encodeURIComponent(timing.file)}`);
+    audioRef.current = audio;
+    audio.addEventListener('loadedmetadata', () => { audio.currentTime = start; audio.play().catch(() => {}); });
+    audio.addEventListener('timeupdate', () => { if (audio.currentTime >= end) audio.pause(); });
   };
   const fath = () => { const cur = words[Math.min(pos, words.length - 1)]; if (cur) playAyah(cur.ayah); };
 
@@ -100,6 +118,12 @@ export default function Musammi() {
         <button onClick={() => setPrayer(!prayer)} className="rounded-full bg-white p-2 shadow" aria-label="وضع الصلاة"><Moon size={18} /></button>
       </header>
       <div className="flex flex-wrap gap-2">
+        {RECITERS.map((r) => (
+          <button key={r.id} onClick={() => { setReciter(r.id); localStorage.setItem('tajweed-reciter', r.id); }}
+            className={`rounded-full px-3 py-1 font-ui text-sm ${r.id === reciter ? 'bg-emerald-700 text-white' : 'bg-white shadow'}`}>{r.name}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
         {SURAHS.map((s) => (
           <button key={s.n} onClick={() => { setSurah(s); setPos(0); setSlip(null); }}
             className={`rounded-full px-3 py-1 font-ui text-sm ${s.n === surah.n ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}>{s.name}</button>
@@ -140,7 +164,7 @@ export default function Musammi() {
           className="mt-1 w-full rounded-xl border p-2 font-ui text-sm" dir="ltr" />
         <span className="font-ui text-xs opacity-60">من غير مفتاح يشتغل التعرف الصوتي بتاع المتصفح</span>
       </label>
-      <p className="text-center font-ui text-xs opacity-60">اقرأ بصوتك والكلمات تتلون أخضر · الفتح بصوت الشيخ الحصري عبر EveryAyah</p>
+      <p className="text-center font-ui text-xs opacity-60">{reciter === 'husary' ? 'اقرأ بصوتك والكلمات تتلون أخضر · الفتح بصوت الشيخ الحصري عبر EveryAyah' : `اقرأ بصوتك والكلمات تتلون أخضر · التلاوة بصوت الشيخ ${SUDANESE_RECITERS[reciter]?.name} · وقف لوجه الله، للاستعمال المجاني`}</p>
     </main>
   );
 }
