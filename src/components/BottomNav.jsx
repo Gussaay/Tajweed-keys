@@ -1,13 +1,13 @@
 // Bottom tab bar (same pattern as Easy Pedia), right-to-left.
 import { NavLink } from 'react-router-dom';
-import { BookOpen, ClipboardList, Home, Layers, ListChecks } from 'lucide-react';
+import { BookOpen, Headphones, Home, Mic, Presentation } from 'lucide-react';
 
 const TABS = [
   { to: '/', label: 'الرئيسية', icon: Home, end: true },
+  { to: '/listen', label: 'المصاحف', icon: Headphones },
   { to: '/learn', label: 'الدروس', icon: BookOpen },
-  { to: '/cards', label: 'البطاقات', icon: Layers },
-  { to: '/quiz', label: 'اختبر نفسك', icon: ListChecks },
-  { to: '/past', label: 'السابقة', icon: ClipboardList },
+  { to: '/musammi', label: 'المسمّع', icon: Mic },
+  { to: '/board', label: 'لوح المعلم', icon: Presentation },
 ];
 
 export default function BottomNav() {
