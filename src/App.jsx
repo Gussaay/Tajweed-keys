@@ -15,6 +15,7 @@ import Memorize from './pages/Memorize';
 import Musammi from './pages/Musammi';
 import TeacherBoard from './pages/TeacherBoard';
 import Listen from './pages/Listen';
+import Words from './pages/Words';
 import Account from './pages/Account';
 import UpdateBanner from './components/UpdateBanner';
 import AdminAccess from './pages/AdminAccess';
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="/musammi" element={<Musammi />} />
         <Route path="/board" element={<TeacherBoard />} />
         <Route path="/listen" element={<Listen />} />
+        <Route path="/words" element={<Words />} />
         <Route path="/account" element={<Account />} />
         <Route path="/admin" element={<AdminAccess />} />
         <Route path="*" element={<Navigate to="/" replace />} />

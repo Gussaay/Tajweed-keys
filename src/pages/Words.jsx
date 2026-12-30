@@ -1,0 +1,180 @@
+import { useMemo, useRef, useState } from 'react';
+
+// «الكلمات القرآنية» — approved preview 2026-12-31, original content.
+// Cards from Al-Fatiha words, adjustable size, coloured diacritics,
+// match / complete / listen activities, teacher custom words.
+// Audio: REAL recitation of the ayah containing the word, Sheikh Mahmoud
+// Khalil Al-Husary via EveryAyah (waqf, free app only, reciter named).
+// No synthesised speech. Teacher words have no audio and say so honestly.
+
+const BASE = [
+  { w: 'ٱلْحَمْدُ', m: 'الثناء والشكر لله', s: 'الفاتحة ٢', ayah: 2 },
+  { w: 'رَبِّ', m: 'المالك المربّي المدبّر', s: 'الفاتحة ٢', ayah: 2 },
+  { w: 'ٱلْعَٰلَمِينَ', m: 'جميع الخلق', s: 'الفاتحة ٢', ayah: 2 },
+  { w: 'مَٰلِكِ', m: 'صاحب المُلك والحكم', s: 'الفاتحة ٤', ayah: 4 },
+  { w: 'يَوْمِ', m: 'يوم القيامة', s: 'الفاتحة ٤', ayah: 4 },
+  { w: 'ٱلدِّينِ', m: 'الجزاء والحساب', s: 'الفاتحة ٤', ayah: 4 },
+  { w: 'نَعْبُدُ', m: 'نخصّك بالعبادة', s: 'الفاتحة ٥', ayah: 5 },
+  { w: 'نَسْتَعِينُ', m: 'نطلب العون منك', s: 'الفاتحة ٥', ayah: 5 },
+  { w: 'ٱهْدِنَا', m: 'دلّنا ووفّقنا', s: 'الفاتحة ٦', ayah: 6 },
+  { w: 'ٱلصِّرَٰطَ', m: 'الطريق الواضح', s: 'الفاتحة ٦', ayah: 6 },
+  { w: 'ٱلْمُسْتَقِيمَ', m: 'المعتدل الذي لا عوج فيه', s: 'الفاتحة ٦', ayah: 6 },
+  { w: 'ٱلضَّآلِّينَ', m: 'التائهين عن الحق', s: 'الفاتحة ٧', ayah: 7 },
+];
+const DIAC = /[\u064B-\u0652\u0670]/;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const sample = (a, n) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
+const ayahUrl = (ayah) => `https://everyayah.com/data/Husary_128kbps/001${String(ayah).padStart(3, '0')}.mp3`;
+
+function Paint({ w, on }) {
+  if (!on) return <>{w}</>;
+  return <>{[...w].map((c, i) => (
+    <span key={i} style={c === '\u0651' ? { color: '#d97706', fontWeight: 700 } : DIAC.test(c) ? { color: '#c0392b', fontWeight: 700 } : undefined}>{c}</span>
+  ))}</>;
+}
+
+export default function Words() {
+  const [deck, setDeck] = useState(BASE);
+  const [tab, setTab] = useState('cards');
+  const [size, setSize] = useState(56);
+  const [diacOn, setDiacOn] = useState(true);
+  const [score, setScore] = useState(0);
+  const [custom, setCustom] = useState(() => { try { return localStorage.getItem('words-custom') || ''; } catch { return ''; } });
+  const [msg, setMsg] = useState('');
+  const [seed, setSeed] = useState(0);
+  const audio = useRef(null);
+
+  const playAyah = (card) => {
+    if (!card.ayah) { setMsg('كلمات المعلم بلا صوت — الصوت عندنا تلاوة حقيقية فقط'); return; }
+    if (audio.current) { audio.current.src = ayahUrl(card.ayah); audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); }
+  };
+
+  // Activity questions, regenerated on seed / deck change.
+  const matchQ = useMemo(() => {
+    const ans = pick(deck);
+    return { ans, opts: sample([ans, ...sample(deck.filter((c) => c !== ans), 3)], 4) };
+  }, [deck, seed]); // eslint-disable-line
+  const compQ = useMemo(() => {
+    const pool = deck.filter((x) => [...x.w.replace(/[\u064B-\u0652\u0670]/g, '')].length > 2);
+    const card = pick(pool.length ? pool : deck);
+    const chars = [...card.w];
+    const idxs = chars.map((ch, i) => (DIAC.test(ch) ? -1 : i)).filter((i) => i > 0);
+    const idx = pick(idxs.length ? idxs : [1]);
+    const letters = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'.split('').filter((x) => x !== chars[idx]);
+    return { card, shown: chars.map((ch, i) => (i === idx ? 'ـ◯ـ' : ch)).join(''), ans: chars[idx], opts: sample([chars[idx], ...sample(letters, 3)], 4) };
+  }, [deck, seed]); // eslint-disable-line
+  const listenQ = useMemo(() => {
+    const withAudio = deck.filter((c) => c.ayah);
+    const ans = pick(withAudio.length ? withAudio : deck);
+    // Distractors must not be in the same ayah, or they'd also be heard.
+    const others = deck.filter((c) => c !== ans && c.ayah !== ans.ayah);
+    return { ans, opts: sample([ans, ...sample(others, 3)], 4) };
+  }, [deck, seed]); // eslint-disable-line
+
+  const [picked, setPicked] = useState({});
+  const answer = (kind, ok) => {
+    if (ok && !picked[kind]) { setScore((s) => s + 1); setPicked((p) => ({ ...p, [kind]: true })); }
+    setMsg(ok ? 'أحسنت ✅' : 'حاول مرة أخرى');
+  };
+  const next = () => { setSeed((s) => s + 1); setPicked({}); setMsg(''); };
+
+  const addCustom = () => {
+    const words = custom.split(/[،,\n]+/).map((s) => s.trim()).filter(Boolean);
+    if (!words.length) { setMsg('اكتب كلمة واحدة على الأقل'); return; }
+    try { localStorage.setItem('words-custom', custom); } catch { /* ignore */ }
+    setDeck([...words.map((w) => ({ w, m: 'كلمة المعلم', s: 'من المعلم' })), ...BASE]);
+    setMsg(`أُضيفت ${words.length} كلمة إلى البطاقات والأنشطة ✅ (بلا صوت)`);
+    next();
+  };
+
+  const btn = (on) => ({ borderRadius: 12, padding: '10px 16px', fontWeight: 700, cursor: 'pointer', border: '1px solid #e3d9bd', background: on ? '#0b5d4f' : '#fff', color: on ? '#fff' : '#12312b' });
+  const opt = { background: '#faf7ee', border: '2px solid #e3d9bd', borderRadius: 14, padding: 16, textAlign: 'center', cursor: 'pointer' };
+
+  return (
+    <div dir="rtl" style={{ maxWidth: 980, margin: 'auto', padding: 16, paddingBottom: 90 }}>
+      <audio ref={audio} />
+      <h1 style={{ color: '#0b5d4f' }}>🔑 الكلمات القرآنية</h1>
+      <p>بطاقات كلمات كبيرة · تلوين الحركات · مصدر كل كلمة من آيتها · الصوت تلاوة الشيخ محمود خليل الحصري للآية كاملة</p>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', background: '#fff', border: '1px solid #e3d9bd', borderRadius: 16, padding: 14, marginBottom: 14 }}>
+        <label style={{ fontWeight: 700 }}>حجم الكلمة</label>
+        <input type="range" min="34" max="96" value={size} onChange={(e) => setSize(+e.target.value)} style={{ flex: 1, minWidth: 140, accentColor: '#0b5d4f' }} />
+        <span>{size}</span>
+        <button style={btn(false)} onClick={() => setDiacOn(!diacOn)}>تلوين الحركات: {diacOn ? 'يعمل' : 'متوقف'}</button>
+        <button style={btn(false)} onClick={() => setDeck(sample(deck, deck.length))}>خلط البطاقات</button>
+        <b style={{ color: '#0b5d4f' }}>النقاط: {score} ⭐</b>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+        {[['cards', 'البطاقات'], ['match', 'طابِق'], ['complete', 'أكمِل'], ['listen', 'استمع واختر'], ['teacher', 'كلمات المعلم']].map(([id, label]) => (
+          <button key={id} style={btn(tab === id)} onClick={() => { setTab(id); setMsg(''); }}>{label}</button>
+        ))}
+      </div>
+      {msg && <p style={{ fontWeight: 700 }}>{msg}</p>}
+
+      {tab === 'cards' && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 14 }}>
+            {deck.map((c, i) => (
+              <div key={i} onClick={() => playAyah(c)} style={{ background: '#fff', border: '2px solid #e3d9bd', borderRadius: 20, padding: '20px 12px', textAlign: 'center', cursor: 'pointer' }}>
+                <div style={{ fontFamily: "'Amiri Quran','Traditional Arabic',serif", fontSize: size, lineHeight: 1.5, color: '#0b3d34' }}><Paint w={c.w} on={diacOn} /></div>
+                <div style={{ color: '#555', marginTop: 8 }}>{c.m}</div>
+                <span style={{ marginTop: 10, color: '#6b5a1e', fontSize: 14, background: '#faf3d7', borderRadius: 999, padding: '4px 10px', display: 'inline-block' }}>📖 {c.s}{c.ayah ? ' · 🔊 الآية بصوت الحصري' : ''}</span>
+              </div>
+            ))}
+          </div>
+          <p>اضغط أي بطاقة لسماع آيتها بتلاوة الشيخ محمود خليل الحصري (وقف، مجاناً). كلمات المعلم بلا صوت.</p>
+        </>
+      )}
+
+      {tab === 'match' && (
+        <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
+          <h2>طابِق الكلمة بمعناها</h2>
+          <div style={{ textAlign: 'center', fontFamily: "'Amiri Quran',serif", fontSize: size }}><Paint w={matchQ.ans.w} on={diacOn} /></div>
+          <div style={{ textAlign: 'center' }}>📖 {matchQ.ans.s}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>
+            {matchQ.opts.map((o, i) => <div key={i} style={opt} onClick={() => answer('match', o === matchQ.ans)}>{o.m}</div>)}
+          </div>
+          <p><button style={btn(true)} onClick={next}>التالي</button></p>
+        </div>
+      )}
+
+      {tab === 'complete' && (
+        <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
+          <h2>أكمِل الكلمة: ما الحرف الناقص؟</h2>
+          <div style={{ textAlign: 'center', fontFamily: "'Amiri Quran',serif", fontSize: size }}><Paint w={compQ.shown} on={diacOn} /></div>
+          <div style={{ textAlign: 'center' }}>📖 {compQ.card.s} · {compQ.card.m}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 10, marginTop: 14 }}>
+            {compQ.opts.map((o, i) => <div key={i} style={{ ...opt, fontSize: 40, fontFamily: "'Amiri Quran',serif" }} onClick={() => { answer('complete', o === compQ.ans); if (o === compQ.ans) playAyah(compQ.card); }}>{o}</div>)}
+          </div>
+          <p><button style={btn(true)} onClick={next}>التالي</button></p>
+        </div>
+      )}
+
+      {tab === 'listen' && (
+        <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
+          <h2>استمع للآية ثم اختر الكلمة التي سمعتها فيها</h2>
+          <button style={{ ...btn(true), background: '#c9a227', color: '#231a00' }} onClick={() => playAyah(listenQ.ans)}>▶ استمع — الحصري</button>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>
+            {listenQ.opts.map((o, i) => (
+              <div key={i} style={{ ...opt, fontSize: Math.max(34, size - 14), fontFamily: "'Amiri Quran',serif" }} onClick={() => answer('listen', o === listenQ.ans)}><Paint w={o.w} on={diacOn} /></div>
+            ))}
+          </div>
+          <p><button style={btn(true)} onClick={next}>التالي</button></p>
+        </div>
+      )}
+
+      {tab === 'teacher' && (
+        <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
+          <h2>كلمات المعلم</h2>
+          <p>اكتب كلماتك بالتشكيل مفصولة بفاصلة أو سطر جديد، وستدخل البطاقات والأنشطة فوراً وتُحفظ على الجهاز. بلا صوت، لأن الصوت عندنا تلاوة حقيقية فقط.</p>
+          <textarea value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="ٱلرَّحْمَٰنِ، ٱلرَّحِيمِ، ٱهْدِنَا" style={{ width: '100%', minHeight: 80, border: '2px solid #e3d9bd', borderRadius: 12, padding: 12, fontSize: 18 }} />
+          <p>
+            <button style={btn(true)} onClick={addCustom}>أضف إلى البطاقات والأنشطة</button>{' '}
+            <button style={btn(false)} onClick={() => { setDeck(BASE); setMsg('رجعنا للكلمات الأصلية'); next(); }}>إعادة الكلمات الأصلية</button>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
