@@ -5,7 +5,7 @@
 // reciter, waqf/free, no TTS), «اختبرني» opens an exam card in view.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Mic, Moon, Play, Square } from 'lucide-react';
+import { ArrowRight, BookOpen, Eye, EyeOff, Mic, Moon, Pause, Play, SkipForward, Square } from 'lucide-react';
 import { SURAH_META } from '../data/surahs';
 import { loadSurah, useSurah } from '../lib/quran';
 import { playAyah as playReciterAyah, prefetchTimings, RECITER_OPTIONS } from '../lib/ayahAudio';
@@ -29,6 +29,10 @@ export default function Musammi() {
   const [fathState, setFathState] = useState(''); // '', 'playing', 'error'
   const [revealedAyah, setRevealedAyah] = useState(null);
   const [notice, setNotice] = useState('');
+  const [view, setView] = useState(() => localStorage.getItem('tajweed-musammi-view') || 'ayah');
+  const [hideMode, setHideMode] = useState(true);
+  const [showErrors, setShowErrors] = useState(false);
+  const [errors, setErrors] = useState([]);
   const recRef = useRef(null);
   const liveRef = useRef(null);
   const finalTokensRef = useRef([]);
@@ -57,12 +61,17 @@ export default function Musammi() {
 
   useEffect(() => { prefetchTimings(reciter); }, [reciter]);
   useEffect(() => {
+    if (!slipWord) return;
+    setErrors((e) => (e.some((x) => x.pos === pos) ? e : [...e, { pos, ayah: currentAyah, word: slipWord }]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slipWord, pos]);
+  useEffect(() => {
     currentAyahRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [currentAyah]);
 
   const reset = (ayah = startAyah) => {
     setHeard([]); finalTokensRef.current = []; setManualPos(null);
-    setRevealedAyah(null); setFathState(''); setNotice('');
+    setRevealedAyah(null); setFathState(''); setNotice(''); setErrors([]);
     if (ayah !== startAyah) setStartAyah(ayah);
   };
 
@@ -173,6 +182,26 @@ export default function Musammi() {
     setExam(null);
   };
 
+  const switchView = (v) => { setView(v); localStorage.setItem('tajweed-musammi-view', v); };
+  const skipAyah = () => {
+    const next = ayahWords.slice(0, currentAyah).reduce((a, b) => a + b.length, 0);
+    setManualPos(Math.min(next, words.length));
+    setRevealedAyah(null);
+  };
+  const wordSpan = (x, i, ayahNo, big = false) => {
+    const revealed = revealedAyah === ayahNo;
+    const visible = !hideMode || i < pos || revealed || (slipWord && i === pos);
+    return (
+      <span key={i} onClick={() => setManualPos(i + 1)}
+        className={i < pos ? (big ? 'text-emerald-200' : 'text-emerald-600')
+          : slipWord && i === pos ? 'font-bold text-red-500 underline decoration-wavy'
+            : revealed || !hideMode ? 'font-bold opacity-95'
+              : i === pos ? `rounded px-1 ${big ? 'bg-white/20 text-amber-200' : 'bg-amber-200 text-amber-700'}`
+                : big ? 'text-white/40' : 'text-black/25'}>
+        {visible ? x.w : '•'.repeat(Math.min(8, Math.max(3, x.w.replace(/[ً-ٰٟ]/g, '').length)))}{' '}
+      </span>
+    );
+  };
   // Ayah window: previous ayah, current, next few — each ayah separate.
   const fromAyah = Math.max(1, currentAyah - 1);
   const toAyah = Math.min(ayahWords.length, currentAyah + 4);
@@ -213,47 +242,74 @@ export default function Musammi() {
           <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(Math.min(pos, words.length) / words.length) * 100}%` }} />
         </div>
       )}
+      {words.length > 0 && (
+        <div className="flex justify-center gap-2">
+          <button onClick={() => switchView('ayah')} className={`rounded-full px-4 py-2 font-ui font-bold ${view === 'ayah' ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}>آية واحدة</button>
+          <button onClick={() => switchView('page')} className={`flex items-center gap-1 rounded-full px-4 py-2 font-ui font-bold ${view === 'page' ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}><BookOpen size={16} /> صفحة المصحف</button>
+        </div>
+      )}
       {!surahAyahs && <p className="text-center font-ui text-sm font-bold">{loadError ? 'تعذّر تحميل السورة — تحقق من الاتصال' : 'جارٍ تحميل السورة…'}</p>}
 
-      <section className="space-y-3">
-        {visibleAyahs.map((ayah, vi) => {
-          const ayahNo = fromAyah + vi;
-          const isCurrent = ayahNo === currentAyah && !done;
-          const isDone = ayahNo < currentAyah || done;
-          const startIdx = wordCursor;
-          wordCursor += ayah.length;
-          return (
-            <div key={ayahNo} ref={isCurrent ? currentAyahRef : null}
-              className={`rounded-3xl p-4 text-center text-2xl leading-[2.2] transition ${
-                isCurrent
-                  ? 'bg-amber-50 shadow ring-2 ring-amber-400'
-                  : prayer ? 'bg-white/10' : isDone ? 'bg-emerald-50 shadow' : 'bg-white shadow'}`}>
-              <span className={`mb-1 inline-block rounded-full px-3 py-0.5 font-ui text-xs font-extrabold ${
-                isCurrent ? 'bg-amber-500 text-white' : 'bg-emerald-700/10 text-emerald-800'}`}>
-                الآية {arNum(ayahNo)}
-              </span>
-              <p>
-                {ayah.map((x, j) => {
-                  const i = startIdx + j;
-                  const revealed = revealedAyah === ayahNo;
-                  return (
-                    <span key={i} onClick={() => setManualPos(i + 1)}
-                      className={
-                        i < pos ? 'text-emerald-600'
-                          : slipWord && i === pos ? 'font-bold text-red-600 underline decoration-wavy'
-                            : i === pos && isCurrent ? 'rounded bg-amber-200 px-1 font-bold text-emerald-900'
-                              : revealed ? 'font-bold opacity-90' : 'opacity-40'
-                      }>
-                      {x.w}{' '}
-                    </span>
-                  );
-                })}
-                <span className="font-ui text-lg text-emerald-700">﴿{arNum(ayahNo)}﴾</span>
-              </p>
+      {view === 'ayah' && words.length > 0 && (
+        <section className="overflow-hidden rounded-[2rem] bg-teal-800 text-white shadow-lg">
+          <div className="flex items-center justify-between p-4">
+            <button onClick={skipAyah} className="flex items-center gap-1 rounded-full bg-white/15 px-4 py-2 font-ui font-bold">تخطي <SkipForward size={16} /></button>
+            <span className="font-ui text-sm font-bold opacity-80">سورة {surah.name} · {arNum(currentAyah)}:{arNum(surah.n)}</span>
+          </div>
+          <div className="px-5 py-10 text-center text-4xl leading-[2.1]">
+            {(ayahWords[currentAyah - 1] || []).map((x, j) => {
+              const i = ayahWords.slice(0, currentAyah - 1).reduce((a, b) => a + b.length, 0) + j;
+              return wordSpan(x, i, currentAyah, true);
+            })}
+            <span className="font-ui text-2xl text-amber-200">﴿{arNum(currentAyah)}﴾</span>
+          </div>
+          <div className="rounded-t-[2rem] bg-white p-5 text-center text-slate-800">
+            <p className="font-ui text-lg font-extrabold">سورة {surah.name}</p>
+            <p className="font-ui font-bold opacity-60">{arNum(surah.n)}:{arNum(currentAyah)}</p>
+            <p className="mt-2 font-ui font-bold opacity-70">{listening ? 'جارٍ التحقق من تلاوتك…' : done ? 'أحسنت، أكملت السورة ⭐' : 'دوس الميكروفون وسمّع الآية'}</p>
+            <div className="my-3 flex justify-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-slate-300" /><span className={`h-2.5 w-2.5 rounded-full ${listening ? 'animate-pulse bg-teal-600' : 'bg-slate-500'}`} /><span className="h-2.5 w-2.5 rounded-full bg-slate-300" /></div>
+            <button onClick={listening ? stop : start} className="w-full rounded-full bg-amber-400 py-3 font-ui text-lg font-extrabold text-teal-900">
+              {listening ? <span className="flex items-center justify-center gap-2"><Pause size={20} /> إيقاف مؤقت</span> : 'ابدأ التسميع'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {view === 'page' && words.length > 0 && (
+        <section className="rounded-[1.5rem] bg-[#fffdf4] p-5 shadow ring-1 ring-amber-900/10">
+          <div className="mb-3 flex items-center justify-between border-b border-amber-900/15 pb-2 font-ui text-sm font-bold opacity-70">
+            <span>سورة {surah.name}</span><span>الآية {arNum(currentAyah)} من {arNum(surah.ayahs)}</span>
+          </div>
+          <p className="text-center text-[1.7rem] leading-[2.3]">
+            {visibleAyahs.map((ayah, vi) => {
+              const ayahNo = fromAyah + vi;
+              const startIdx = ayahWords.slice(0, ayahNo - 1).reduce((a, b) => a + b.length, 0);
+              return (
+                <span key={ayahNo} ref={ayahNo === currentAyah ? currentAyahRef : null}
+                  className={ayahNo === currentAyah && !done ? 'rounded-xl bg-amber-100/80 px-1' : ''}>
+                  {ayah.map((x, j) => wordSpan(x, startIdx + j, ayahNo))}
+                  <span className="mx-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-700/40 align-middle font-ui text-sm font-extrabold text-emerald-800">{arNum(ayahNo)}</span>{' '}
+                </span>
+              );
+            })}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button onClick={() => setShowErrors(!showErrors)} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">أخطاء ({arNum(errors.length)})</button>
+            <button onClick={() => setHideMode(!hideMode)} className="flex items-center gap-1 rounded-full bg-white px-4 py-2 font-ui font-bold shadow">
+              {hideMode ? <><Eye size={16} /> إظهار</> : <><EyeOff size={16} /> إخفاء</>}
+            </button>
+            <button onClick={listening ? stop : start} aria-label={listening ? 'إيقاف' : 'ابدأ التسميع'}
+              className={`flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg ${listening ? 'animate-pulse bg-red-600' : 'bg-emerald-500'}`}>
+              {listening ? <Square size={26} /> : <Mic size={30} />}
+            </button>
+          </div>
+          {showErrors && (
+            <div className="mt-3 rounded-2xl bg-red-50 p-3 text-center font-ui font-bold text-red-800">
+              {errors.length === 0 ? 'لا أخطاء مسجلة حتى الآن' : errors.map((e, i) => <p key={i}>الآية {arNum(e.ayah)}: أعِد «{e.word}»</p>)}
             </div>
-          );
-        })}
-      </section>
+          )}
+        </section>
+      )}
 
       {slipWord && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slipWord}</p>}
       {done && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
@@ -296,7 +352,7 @@ export default function Musammi() {
           <button onClick={startExam} className="rounded-full bg-violet-600 px-4 py-2 font-ui font-bold text-white">اختبرني</button>
           <button onClick={() => reset(startAyah)} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">من الأول</button>
         </div>
-        <p className="font-ui text-xs opacity-60">دوس الميكروفون وسمّع، أو دوس على أي كلمة عشان تتقدم يدوياً</p>
+        <p className="font-ui text-xs opacity-60">الكلمات مخفية وتظهر لما تقولها صح · دوس الميكروفون وسمّع، أو دوس على كلمة عشان تظهرها</p>
       </div>
 
       <label className="block rounded-2xl bg-white p-3 shadow">
