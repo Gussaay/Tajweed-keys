@@ -21,7 +21,7 @@ const isNative = Capacitor.isNativePlatform();
 const subs = new Set();
 let state = {
   nativeBuild: null, nativeVersion: null, bundle: APP_VERSION,
-  liveReady: null, apk: null, checking: false, error: null, checkedAt: null,
+  liveReady: null, apk: null, checking: false, downloading: null, error: null, checkedAt: null, manifestVersion: null,
 };
 const emit = (p) => {
   state = { ...state, ...p };
@@ -62,7 +62,8 @@ export async function checkForUpdates() {
     if (nv && Number(nv.versionCode) > nativeBuild) emit({ apk: { version: nv.versionName, code: Number(nv.versionCode), url: nv.url } });
 
     // A newer web layer that this APK can run?
-    const m = await getJson(LIVE_UPDATE_URL).catch(() => null);
+    const m = await getJson(LIVE_UPDATE_URL);
+    emit({ manifestVersion: m?.version || null });
     if (m?.version && m?.url) {
       const { bundle } = await CapacitorUpdater.current();
       const running = bundle?.version && bundle.version !== 'builtin' ? bundle.version : APP_VERSION;
@@ -71,7 +72,9 @@ export async function checkForUpdates() {
       if (fits && isNewer(m.version, running)) {
         const { bundles = [] } = await CapacitorUpdater.list();
         let b = bundles.find((x) => x.version === m.version && (x.status === 'pending' || x.status === 'success'));
+        emit({ downloading: m.version });
         if (!b) b = await CapacitorUpdater.download({ url: m.url, version: m.version, checksum: m.checksum });
+        emit({ downloading: null });
         // Instant apply: make the new bundle current and reload into it now.
         // After the reload the running version equals the manifest's, so the
         // next check is a no-op — no reload loop.
@@ -80,7 +83,7 @@ export async function checkForUpdates() {
         await CapacitorUpdater.reload().catch(() => window.location.reload());
       }
     }
-    emit({ checkedAt: Date.now() });
+    emit({ checkedAt: Date.now(), error: null });
   } catch (e) {
     emit({ error: e?.message || 'تعذّر التحقق من التحديثات.' });
   } finally {
@@ -100,8 +103,10 @@ export function startUpdates() {
   if (!isNative || started) return;
   started = true;
   CapacitorUpdater.notifyAppReady().catch(() => {});
-  setTimeout(checkForUpdates, 3000);
+  // Check now, then retry: a user who opens the app while CI is still
+  // publishing must still receive the update without restarting.
+  [500, 30000, 120000, 300000].forEach((ms) => setTimeout(checkForUpdates, ms));
   CapApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive && Date.now() - (state.checkedAt || 0) > 15 * 60 * 1000) checkForUpdates();
+    if (isActive && Date.now() - (state.checkedAt || 0) > 60 * 1000) checkForUpdates();
   });
 }

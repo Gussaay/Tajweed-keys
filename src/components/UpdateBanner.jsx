@@ -1,6 +1,6 @@
 // Small banner above the bottom bar when a new APK is out.
 import { useState } from 'react';
-import { updateStatus } from '../lib/updates';
+import { applyLiveUpdate, checkForUpdates, updateStatus } from '../lib/updates';
 import { useExternal } from '../lib/useExternal';
 import { openExternal } from '../lib/openUrl';
 import { APK_URL } from '../config';
@@ -19,6 +19,25 @@ function Bar({ children, onClose }) {
 export default function UpdateBanner() {
   const u = useExternal(updateStatus);
   const [hide, setHide] = useState({});
+  if (u.downloading) {
+    return <Bar onClose={() => {}}><span className="font-bold">جارٍ تنزيل التحديث {u.downloading}…</span></Bar>;
+  }
+  if (u.liveReady && !hide.live) {
+    return (
+      <Bar onClose={() => setHide((h) => ({ ...h, live: true }))}>
+        <span className="font-bold">التحديث {u.liveReady.version} جاهز.</span>{' '}
+        <button className="btn pri mr-1" onClick={applyLiveUpdate}>ثبّت الآن</button>
+      </Bar>
+    );
+  }
+  if (u.error && !hide.error) {
+    return (
+      <Bar onClose={() => setHide((h) => ({ ...h, error: true }))}>
+        <span className="font-bold">تعذّر التحقق من التحديثات.</span>{' '}
+        <button className="btn pri mr-1" onClick={checkForUpdates}>حاول تاني</button>
+      </Bar>
+    );
+  }
   if (u.apk && !hide.apk) {
     return (
       <Bar onClose={() => setHide((h) => ({ ...h, apk: true }))}>
