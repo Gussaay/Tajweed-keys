@@ -5,17 +5,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Mic, Moon, Play, Square } from 'lucide-react';
-import { SURAHS } from './Memorize';
+import { SURAH_META } from '../data/surahs';
+import { loadSurah, useSurah } from '../lib/quran';
+import { playAyah as playReciterAyah, RECITER_OPTIONS } from '../lib/ayahAudio';
 import { startGeminiLive } from '../lib/geminiLive';
 import { SUDANESE_RECITERS } from '../data/reciters';
 
-const RECITERS = [{ id: 'husary', name: 'الشيخ الحصري' }, ...Object.entries(SUDANESE_RECITERS).map(([id, r]) => ({ id, name: r.name }))];
+const RECITERS = RECITER_OPTIONS;
 
 const norm = (w) => w.replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
 
 export default function Musammi() {
   const navigate = useNavigate();
-  const [surah, setSurah] = useState(() => SURAHS.find((s) => s.n === 112));
+  const [num, setNum] = useState(112);
+  const { meta: surah, ayahs: surahAyahs, error: loadError } = useSurah(num);
   const [listening, setListening] = useState(false);
   const [pos, setPos] = useState(0); // flat word index reached
   const [slip, setSlip] = useState(null);
@@ -28,27 +31,11 @@ export default function Musammi() {
   const audioRef = useRef(null);
   const stallRef = useRef(null);
 
-  const words = surah.ayahs.flatMap((a, ai) => a.split(' ').map((w) => ({ w, ayah: ai + 1 })));
+  const words = (surahAyahs || []).flatMap((a, ai) => a.split(' ').filter(Boolean).map((w) => ({ w, ayah: ai + 1 })));
 
   const playAyah = (ayahNo) => {
-    const pad = (v) => String(v).padStart(3, '0');
-    audioRef.current?.pause();
-    const sud = SUDANESE_RECITERS[reciter];
-    const timing = sud?.surahs[String(surah.n)];
-    if (!sud || !timing?.ayat[String(ayahNo)]) {
-      audioRef.current = new Audio(`https://everyayah.com/data/Husary_128kbps/${pad(surah.n)}${pad(ayahNo)}.mp3`);
-      audioRef.current.play().catch(() => {});
-      return;
-    }
-    // Stream the full-surah recording and seek to the ayah; ayat joined
-    // to the next (<300ms gap) play through seamlessly as recited.
-    let endAyah = ayahNo;
-    while ((timing.joined || []).includes(endAyah) && timing.ayat[String(endAyah + 1)]) endAyah += 1;
-    const [start, end] = [timing.ayat[String(ayahNo)][0], timing.ayat[String(endAyah)][1]];
-    const audio = new Audio(`https://archive.org/download/${sud.item}/${encodeURIComponent(timing.file)}`);
-    audioRef.current = audio;
-    audio.addEventListener('loadedmetadata', () => { audio.currentTime = start; audio.play().catch(() => {}); });
-    audio.addEventListener('timeupdate', () => { if (audio.currentTime >= end) audio.pause(); });
+    if (!audioRef.current) audioRef.current = new Audio();
+    playReciterAyah(audioRef.current, reciter, surah.n, ayahNo, {});
   };
   const fath = () => { const cur = words[Math.min(pos, words.length - 1)]; if (cur) playAyah(cur.ayah); };
 
@@ -105,10 +92,13 @@ export default function Musammi() {
     setListening(true);
   };
 
-  const startExam = () => {
-    const s = SURAHS[Math.floor(Math.random() * SURAHS.length)];
-    const i = Math.floor(Math.random() * s.ayahs.length);
-    setExam({ item: { s, ayahNo: i + 1, text: s.ayahs[i] }, show: false });
+  const startExam = async () => {
+    const meta = SURAH_META[Math.floor(Math.random() * SURAH_META.length)];
+    try {
+      const d = await loadSurah(meta.n);
+      const i = Math.floor(Math.random() * d.ayahs.length);
+      setExam({ item: { s: meta, ayahNo: i + 1, text: d.ayahs[i] }, show: false });
+    } catch { /* offline: no exam */ }
   };
 
   return (
@@ -125,12 +115,13 @@ export default function Musammi() {
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        {SURAHS.map((s) => (
-          <button key={s.n} onClick={() => { setSurah(s); setPos(0); setSlip(null); }}
-            className={`rounded-full px-3 py-1 font-ui text-sm ${s.n === surah.n ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}>{s.name}</button>
-        ))}
+        <select value={num} onChange={(e) => { setNum(+e.target.value); setPos(0); setSlip(null); }} aria-label="السورة"
+          className="rounded-full bg-white px-3 py-1 font-ui text-sm shadow">
+          {SURAH_META.map((s) => <option key={s.n} value={s.n}>{s.n}. سورة {s.name}</option>)}
+        </select>
       </div>
-      <p className="text-center font-ui text-sm font-bold opacity-70">سورة {surah.name} · الآية {words[Math.min(pos, words.length - 1)]?.ayah || 1} من {surah.ayahs.length}</p>
+      <p className="text-center font-ui text-sm font-bold opacity-70">سورة {surah.name} · الآية {words[Math.min(pos, words.length - 1)]?.ayah || 1} من {surah.ayahs}</p>
+      {!surahAyahs && <p className="text-center font-ui text-sm font-bold">{loadError ? 'تعذّر تحميل السورة — تحقق من الاتصال' : 'جارٍ تحميل السورة…'}</p>}
       <section className={`rounded-3xl p-5 text-center text-2xl leading-[2.2] ${prayer ? 'bg-white/10' : 'bg-white shadow'}`}>
         {words.slice(Math.max(0, pos - 40), pos + 140).map((x, j) => { const i = Math.max(0, pos - 40) + j; return (
           <span key={i} className={i < pos ? 'text-emerald-600' : slip && i === pos ? 'font-bold text-red-600' : 'opacity-40'}>
@@ -139,7 +130,7 @@ export default function Musammi() {
         ); })}
       </section>
       {slip && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slip}</p>}
-      {pos >= words.length && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
+      {words.length > 0 && pos >= words.length && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
       <div className="flex flex-col items-center gap-3">
         <button onClick={listening ? stop : start}
           className={`flex h-24 w-24 items-center justify-center rounded-full text-white shadow-lg ${listening ? 'animate-pulse bg-red-600' : 'bg-teal-700'}`}

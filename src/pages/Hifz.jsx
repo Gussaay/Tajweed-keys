@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import { BAQARAH_AYAHS } from '../data/baqarah';
+import { useEffect, useRef, useState } from 'react';
+import { SURAH_META, TOTAL_AYAHS } from '../data/surahs';
+import { loadSurah, useSurah } from '../lib/quran';
 import { RECITER_OPTIONS, playAyah, reciterName } from '../lib/ayahAudio';
 
 // «حفظ القرآن — ورد اليوم» — approved 2027-01-01, original design/content
@@ -11,20 +12,12 @@ import { RECITER_OPTIONS, playAyah, reciterName } from '../lib/ayahAudio';
 // Voice recite uses browser speech recognition when available, with an
 // honest manual/typed fallback.
 
-const SURAHS = [
-  { name: 'البقرة', num: 2, ayahs: BAQARAH_AYAHS },
-  { name: 'الإخلاص', num: 112, ayahs: ['قُلْ هُوَ ٱللَّهُ أَحَدٌ', 'ٱللَّهُ ٱلصَّمَدُ', 'لَمْ يَلِدْ وَلَمْ يُولَدْ', 'وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌ'] },
-  { name: 'الفلق', num: 113, ayahs: ['قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ', 'مِن شَرِّ مَا خَلَقَ', 'وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ', 'وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِى ٱلْعُقَدِ', 'وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ'] },
-  { name: 'الناس', num: 114, ayahs: ['قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ', 'مَلِكِ ٱلنَّاسِ', 'إِلَٰهِ ٱلنَّاسِ', 'مِن شَرِّ ٱلْوَسْوَاسِ ٱلْخَنَّاسِ', 'ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱلنَّاسِ', 'مِنَ ٱلْجِنَّةِ وَٱلنَّاسِ'] },
-  { name: 'الكوثر', num: 108, ayahs: ['إِنَّآ أَعْطَيْنَٰكَ ٱلْكَوْثَرَ', 'فَصَلِّ لِرَبِّكَ وَٱنْحَرْ', 'إِنَّ شَانِئَكَ هُوَ ٱلْأَبْتَرُ'] },
-  { name: 'العصر', num: 103, ayahs: ['وَٱلْعَصْرِ', 'إِنَّ ٱلْإِنسَٰنَ لَفِى خُسْرٍ', 'إِلَّا ٱلَّذِينَ ءَامَنُوا۟ وَعَمِلُوا۟ ٱلصَّٰلِحَٰتِ وَتَوَاصَوْا۟ بِٱلْحَقِّ وَتَوَاصَوْا۟ بِٱلصَّبْرِ'] },
-];
 const norm = (s) => s.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064A ]/g, '').trim();
 const ayahUrl = (n, a) => `https://everyayah.com/data/Husary_128kbps/${String(n).padStart(3, '0')}${String(a).padStart(3, '0')}.mp3`;
 const loadDone = () => { try { return JSON.parse(localStorage.getItem('hifz-done') || '[]'); } catch { return []; } };
 
 export default function Hifz() {
-  const [si, setSi] = useState(0);
+  const [num, setNum] = useState(2);
   const [start, setStart] = useState(0);
   const [portion, setPortion] = useState(2);
   const [tab, setTab] = useState('read');
@@ -38,10 +31,10 @@ export default function Hifz() {
   const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const audio = useRef(null);
 
-  const surah = SURAHS[si];
-  const ayahs = surah.ayahs.slice(start, start + portion);
-  const words = ayahs.join(' ').split(/\s+/);
-  const total = SURAHS.reduce((n, s) => n + s.ayahs.length, 0);
+  const { meta: surah, ayahs: surahAyahs, error: loadError } = useSurah(num);
+  const ayahs = (surahAyahs || []).slice(start, start + portion);
+  const words = ayahs.join(' ').split(/\s+/).filter(Boolean);
+  const total = TOTAL_AYAHS;
   const pct = Math.round((done.length / total) * 100);
 
   const reset = () => { setHints(3); setRevealed(0); setMsg(''); setTyped(''); };
@@ -50,25 +43,25 @@ export default function Hifz() {
     let idx = 0; let left = repeat;
     const step = () => {
       if (idx >= ayahs.length) { left -= 1; if (left > 0) { idx = 0; step(); } return; }
-      const ok = playAyah(audio.current, reciter, surah.num, start + idx + 1, { onEnded: step, onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
-      if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
+      playAyah(audio.current, reciter, surah.n, start + idx + 1, { onEnded: step, onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') })
+        .then((ok) => { if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري'); });
       idx += 1;
     };
     step();
   };
   const playOne = (num, a) => {
-    const ok = playAyah(audio.current, reciter, num, a, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
-    if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
+    playAyah(audio.current, reciter, num, a, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') })
+      .then((ok) => { if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري'); });
   };
 
   const markDone = () => {
     const next = [...done];
-    ayahs.forEach((_, i) => { const k = `${surah.num}:${start + i + 1}`; if (!next.includes(k)) next.push(k); });
+    ayahs.forEach((_, i) => { const k = `${surah.n}:${start + i + 1}`; if (!next.includes(k)) next.push(k); });
     setDone(next);
     try { localStorage.setItem('hifz-done', JSON.stringify(next)); } catch { /* ignore */ }
     setScore((s) => s + 10);
     setMsg('أحسنت ✅ حُفظ الورد في تقدمك على هذا الجهاز');
-    if (start + portion < surah.ayahs.length) setStart(start + portion);
+    if (start + portion < surah.ayahs) setStart(start + portion);
     setHints(3); setRevealed(0); setTab('read');
   };
 
@@ -92,16 +85,21 @@ export default function Hifz() {
     r.start();
   };
 
-  const quiz = useMemo(() => {
-    const s = SURAHS[Math.floor(Math.random() * SURAHS.length)];
-    const i = Math.floor(Math.random() * s.ayahs.length);
-    const q = { s, a: s.ayahs[i], i };
-    const ws = q.a.split(/\s+/);
-    const idx = Math.floor(Math.random() * ws.length);
-    const others = [...new Set(s.ayahs.flatMap((a) => a.split(/\s+/)))].filter((w) => norm(w) !== norm(ws[idx]));
-    const opts = [ws[idx], ...[...others].sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
-    return { ...q, ws, idx, opts };
-  }, [quizSeed]); // eslint-disable-line
+  const [quiz, setQuiz] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const meta = SURAH_META[Math.floor(Math.random() * SURAH_META.length)];
+    loadSurah(meta.n).then((d) => {
+      if (!live) return;
+      const i = Math.floor(Math.random() * d.ayahs.length);
+      const ws = d.ayahs[i].split(/\s+/).filter(Boolean);
+      const idx = Math.floor(Math.random() * ws.length);
+      const others = [...new Set(d.ayahs.flatMap((a) => a.split(/\s+/)))].filter((w) => norm(w) !== norm(ws[idx]));
+      const opts = [ws[idx], ...[...others].sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
+      setQuiz({ s: meta, a: d.ayahs[i], i, ws, idx, opts });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [quizSeed]);
 
   const btn = (on) => ({ borderRadius: 12, padding: '10px 16px', fontWeight: 700, cursor: 'pointer', border: '1px solid #e3d9bd', background: on ? '#0b5d4f' : '#fff', color: on ? '#fff' : '#12312b' });
   const gold = { ...btn(false), background: '#c9a227', color: '#231a00', borderColor: '#c9a227' };
@@ -121,12 +119,12 @@ export default function Hifz() {
 
       <div style={card}>
         <label style={{ fontWeight: 700 }}>ابدأ من </label>
-        <select value={si} onChange={(e) => { setSi(+e.target.value); setStart(0); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
-          {SURAHS.map((s, i) => <option key={s.num} value={i}>سورة {s.name}</option>)}
+        <select value={num} onChange={(e) => { setNum(+e.target.value); setStart(0); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
+          {SURAH_META.map((s) => <option key={s.n} value={s.n}>{s.n}. سورة {s.name}</option>)}
         </select>{' '}
         <label style={{ fontWeight: 700 }}>من الآية </label>
         <select value={start} onChange={(e) => { setStart(+e.target.value); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
-          {surah.ayahs.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
+          {Array.from({ length: surah.ayahs }, (_, i) => <option key={i} value={i}>{i + 1}</option>)}
         </select>{' '}
         <label style={{ fontWeight: 700 }}>آيات الورد </label>
         <select value={portion} onChange={(e) => { setPortion(+e.target.value); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
@@ -147,12 +145,13 @@ export default function Hifz() {
         ))}
       </div>
       {msg && <p style={{ fontWeight: 700 }}>{msg}</p>}
+      {!surahAyahs && <p style={{ fontWeight: 700 }}>{loadError ? 'تعذّر تحميل السورة — تحقق من الاتصال' : 'جارٍ تحميل السورة…'}</p>}
 
       {tab === 'read' && (
         <div style={card}>
           <span style={{ background: '#faf3d7', color: '#6b5a1e', borderRadius: 999, padding: '4px 10px' }}>سورة {surah.name} · الآيات {start + 1}–{start + ayahs.length}</span>
           <div style={ayahStyle}>{ayahs.map((a, i) => `${a} ﴿${start + i + 1}﴾`).join(' ')}</div>
-          <p>اسمع بتلاوة الشيخ {reciterName(reciter)} (وقف، مجاناً)، وكرر حتى يثبت الورد.{surah.num === 2 ? <> نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a>.</> : ''}</p>
+          <p>اسمع بتلاوة الشيخ {reciterName(reciter)} (وقف، مجاناً)، وكرر حتى يثبت الورد.<> النص العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a>.</></p>
           <button style={gold} onClick={() => play(1)}>▶ استمع — {reciterName(reciter)}</button>{' '}
           <button style={btn(false)} onClick={() => play(3)}>🔁 كرر ٣ مرات</button>{' '}
           <button style={btn(true)} onClick={() => setTab('recite')}>جاهز للتسميع</button>
@@ -182,7 +181,7 @@ export default function Hifz() {
         </div>
       )}
 
-      {tab === 'quiz' && (
+      {tab === 'quiz' && quiz && (
         <div style={card}>
           <h2>اختبار مفاجئ</h2>
           <p>ما الكلمة الناقصة؟ <span style={{ background: '#faf3d7', color: '#6b5a1e', borderRadius: 999, padding: '4px 10px' }}>سورة {quiz.s.name} {quiz.i + 1}</span></p>
@@ -195,7 +194,7 @@ export default function Hifz() {
           </div>
           <p>
             <button style={btn(false)} onClick={() => { setQuizSeed((s) => s + 1); setMsg(''); }}>سؤال آخر</button>{' '}
-            <button style={gold} onClick={() => playOne(quiz.s.num, quiz.i + 1)}>▶ اسمع الآية — {reciterName(reciter)}</button>
+            <button style={gold} onClick={() => playOne(quiz.s.n, quiz.i + 1)}>▶ اسمع الآية — {reciterName(reciter)}</button>
           </p>
         </div>
       )}
@@ -203,12 +202,12 @@ export default function Hifz() {
       {tab === 'progress' && (
         <div style={card}>
           <h2>تقدمي</h2>
-          {SURAHS.map((s) => {
-            const d = s.ayahs.filter((_, i) => done.includes(`${s.num}:${i + 1}`)).length;
+          {SURAH_META.filter((s) => s.n === num || done.some((k) => k.startsWith(`${s.n}:`))).map((s) => {
+            const d = done.filter((k) => k.startsWith(`${s.n}:`)).length;
             return (
-              <div key={s.num}>
-                <p><b>سورة {s.name}</b> — {d} من {s.ayahs.length} آية</p>
-                {bar((d / s.ayahs.length) * 100)}
+              <div key={s.n}>
+                <p><b>سورة {s.name}</b> — {d} من {s.ayahs} آية</p>
+                {bar((d / s.ayahs) * 100)}
               </div>
             );
           })}

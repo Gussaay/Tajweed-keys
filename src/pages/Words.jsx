@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SURAH_META } from '../data/surahs';
+import { loadSurah } from '../lib/quran';
 import { RECITER_OPTIONS, playAyah as playReciterAyah, reciterName } from '../lib/ayahAudio';
 
 // «الكلمات القرآنية» — approved preview 2026-12-31, original content.
@@ -37,7 +39,25 @@ const BAQARAH = [
   { w: 'يَؤُودُهُۥ', m: 'يثقله ويتعبه', s: 'البقرة ٢٥٥', ayah: 255, surah: 2 },
   { w: 'وُسْعَهَا', m: 'طاقتها وقدرتها', s: 'البقرة ٢٨٦', ayah: 286, surah: 2 },
 ];
-const ALL_CARDS = [...BASE, ...BAQARAH];
+const ALL_CARDS = [...BASE, ...BAQARAH].map((c) => ({ ...c, curated: true }));
+// For the other 112 surahs, cards are generated from the surah text
+// itself (Tanzil Uthmani verbatim): up to 24 distinct words spread
+// across the surah, each with its ayah source. No meanings are
+// invented for them; match then asks for the word's source.
+function generatedCards(meta, ayahs) {
+  const seen = new Set(); const out = [];
+  const step = Math.max(1, Math.floor(ayahs.length / 24));
+  for (let ai = 0; ai < ayahs.length && out.length < 24; ai += step) {
+    for (const w of ayahs[ai].split(/\s+/)) {
+      const clean = w.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+      if (clean.length < 3 || seen.has(clean)) continue;
+      seen.add(clean);
+      out.push({ w, m: `${meta.name} ${ai + 1}`, s: `${meta.name} ${ai + 1}`, ayah: ai + 1, surah: meta.n, curated: false });
+      break;
+    }
+  }
+  return out;
+}
 const DIAC = /[\u064B-\u0652\u0670]/;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const sample = (a, n) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
@@ -51,13 +71,22 @@ function Paint({ w, on }) {
 }
 
 export default function Words() {
-  const [filter, setFilter] = useState('all'); // all | 1 | 2
+  const [filter, setFilter] = useState('all'); // 'all' | surah number 1..114
   const [customCards, setCustomCards] = useState([]);
   const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [genCards, setGenCards] = useState([]);
+  useEffect(() => {
+    if (filter === 'all' || filter === 1 || filter === 2) { setGenCards([]); return undefined; }
+    let live = true;
+    loadSurah(filter).then((d) => { if (live) setGenCards(generatedCards(SURAH_META[filter - 1], d.ayahs)); }).catch(() => {});
+    return () => { live = false; };
+  }, [filter]);
   const deck = useMemo(() => {
-    const base = filter === 'all' ? [...customCards, ...ALL_CARDS] : ALL_CARDS.filter((c) => c.surah === filter);
+    const base = filter === 'all' ? [...customCards, ...ALL_CARDS]
+      : (filter === 1 || filter === 2) ? ALL_CARDS.filter((c) => c.surah === filter)
+      : genCards.length ? genCards : ALL_CARDS;
     return shuffleSeed ? sample(base, base.length) : base;
-  }, [filter, customCards, shuffleSeed]);
+  }, [filter, customCards, shuffleSeed, genCards]);
   const [tab, setTab] = useState('cards');
   const [size, setSize] = useState(56);
   const [diacOn, setDiacOn] = useState(true);
@@ -70,8 +99,8 @@ export default function Words() {
 
   const playAyah = (card) => {
     if (!card.ayah) { setMsg('كلمات المعلم بلا صوت — الصوت عندنا تلاوة حقيقية فقط'); return; }
-    const ok = playReciterAyah(audio.current, reciter, card.surah || 1, card.ayah, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
-    if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
+    playReciterAyah(audio.current, reciter, card.surah || 1, card.ayah, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') })
+      .then((ok) => { if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري'); });
   };
 
   // Activity questions, regenerated on seed / deck change.
@@ -134,10 +163,14 @@ export default function Words() {
         <b style={{ color: '#0b5d4f' }}>النقاط: {score} ⭐</b>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-        {[['all', 'كل الكلمات'], [1, 'الفاتحة'], [2, 'البقرة']].map(([id, label]) => (
-          <button key={id} style={btn(filter === id)} onClick={() => { setFilter(id); setMsg(''); next(); }}>{label}</button>
-        ))}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14, alignItems: 'center' }}>
+        <label style={{ fontWeight: 700 }}>السورة</label>
+        <select value={filter} onChange={(e) => { setFilter(e.target.value === 'all' ? 'all' : +e.target.value); setMsg(''); next(); }}
+          style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
+          <option value="all">كل الكلمات (الفاتحة والبقرة بمعانيها)</option>
+          {SURAH_META.map((s) => <option key={s.n} value={s.n}>{s.n}. سورة {s.name}</option>)}
+        </select>
+        {filter !== 'all' && filter !== 1 && filter !== 2 && <span>بطاقات مختارة من نص السورة بمصدر كل كلمة، بلا معانٍ مخترعة</span>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {[['cards', 'البطاقات'], ['match', 'طابِق'], ['complete', 'أكمِل'], ['listen', 'استمع واختر'], ['teacher', 'كلمات المعلم']].map(([id, label]) => (
@@ -163,7 +196,7 @@ export default function Words() {
 
       {tab === 'match' && (
         <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
-          <h2>طابِق الكلمة بمعناها</h2>
+          <h2>{matchQ.ans.curated ? 'طابِق الكلمة بمعناها' : 'طابِق الكلمة بمصدرها'}</h2>
           <div style={{ textAlign: 'center', fontFamily: "'Amiri Quran',serif", fontSize: size }}><Paint w={matchQ.ans.w} on={diacOn} /></div>
           <div style={{ textAlign: 'center' }}>📖 {matchQ.ans.s}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>

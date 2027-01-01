@@ -5,25 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Eraser, Pen, Play, RotateCcw, Star, Timer } from 'lucide-react';
 import { RECITER_OPTIONS, playAyah, reciterName } from '../lib/ayahAudio';
+import { SURAH_META } from '../data/surahs';
+import { useSurah } from '../lib/quran';
 
-const AYAHS = [
-  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-  'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ',
-  'قُلْ هُوَ اللَّهُ أَحَدٌ',
-  'إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ',
-  'وَالْعَصْرِ ﴿١﴾ إِنَّ الْإِنسَانَ لَفِي خُسْرٍ',
-  'ذَٰلِكَ ٱلْكِتَٰبُ لَا رَيْبَ ۛ فِيهِ ۛ هُدًى لِّلْمُتَّقِينَ',
-  'ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ ۚ لَا تَأْخُذُهُۥ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُۥ مَا فِى ٱلسَّمَٰوَٰتِ وَمَا فِى ٱلْأَرْضِ ۗ مَن ذَا ٱلَّذِى يَشْفَعُ عِندَهُۥٓ إِلَّا بِإِذْنِهِۦ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَىْءٍ مِّنْ عِلْمِهِۦٓ إِلَّا بِمَا شَآءَ ۚ وَسِعَ كُرْسِيُّهُ ٱلسَّمَٰوَٰتِ وَٱلْأَرْضَ ۖ وَلَا يَـُٔودُهُۥ حِفْظُهُمَا ۚ وَهُوَ ٱلْعَلِىُّ ٱلْعَظِيمُ',
-  'لَا يُكَلِّفُ ٱللَّهُ نَفْسًا إِلَّا وُسْعَهَا ۚ لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا ٱكْتَسَبَتْ ۗ رَبَّنَا لَا تُؤَاخِذْنَآ إِن نَّسِينَآ أَوْ أَخْطَأْنَا ۚ رَبَّنَا وَلَا تَحْمِلْ عَلَيْنَآ إِصْرًا كَمَا حَمَلْتَهُۥ عَلَى ٱلَّذِينَ مِن قَبْلِنَا ۚ رَبَّنَا وَلَا تُحَمِّلْنَا مَا لَا طَاقَةَ لَنَا بِهِۦ ۖ وَٱعْفُ عَنَّا وَٱغْفِرْ لَنَا وَٱرْحَمْنَآ ۚ أَنتَ مَوْلَىٰنَا فَٱنصُرْنَا عَلَى ٱلْقَوْمِ ٱلْكَٰفِرِينَ',
-];
-const AYAH_REFS = [[1, 1], [1, 2], [112, 1], [108, 1], [103, 1], [2, 2], [2, 255], [2, 286]];
 
 export default function TeacherBoard() {
   const navigate = useNavigate();
   const canvasRef = useRef(null);
   const drawing = useRef(false);
+  const [num, setNum] = useState(1);
   const [ayahIdx, setAyahIdx] = useState(0);
-  const ayah = AYAHS[ayahIdx];
+  const { meta, ayahs: surahAyahs, error: loadError } = useSurah(num);
+  const ayah = surahAyahs?.[Math.min(ayahIdx, (surahAyahs?.length || 1) - 1)] || (loadError ? 'تعذّر تحميل السورة — تحقق من الاتصال' : 'جارٍ تحميل السورة…');
   const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const audioRef = useRef(null);
   const [names, setNames] = useState(() => localStorage.getItem('board-names') || '');
@@ -94,15 +87,19 @@ export default function TeacherBoard() {
       <section className="card" style={{ background: '#fffdf5' }}>
         <p style={{ fontSize: 30, lineHeight: 1.9, textAlign: 'center', fontWeight: 700 }}>{ayah}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {AYAHS.map((a, i) => (
-            <button key={a} className="btn" onClick={() => setAyahIdx(i)}>{a.slice(0, 18)}…</button>
-          ))}
+          <select value={num} onChange={(e) => { setNum(+e.target.value); setAyahIdx(0); }} aria-label="السورة">
+            {SURAH_META.map((s) => <option key={s.n} value={s.n}>{s.n}. سورة {s.name}</option>)}
+          </select>
+          <select value={ayahIdx} onChange={(e) => setAyahIdx(+e.target.value)} aria-label="الآية">
+            {Array.from({ length: meta.ayahs }, (_, i) => <option key={i} value={i}>الآية {i + 1}</option>)}
+          </select>
+          <span>سورة {meta.name} · الآية {ayahIdx + 1} من {meta.ayahs} · النص من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a></span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
           <select value={reciter} onChange={(e) => { setReciter(e.target.value); localStorage.setItem('tajweed-reciter', e.target.value); }} aria-label="القارئ">
             {RECITER_OPTIONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
-          <button className="btn pri" onClick={() => { if (!audioRef.current) audioRef.current = new Audio(); playAyah(audioRef.current, reciter, AYAH_REFS[ayahIdx][0], AYAH_REFS[ayahIdx][1], {}); }}>
+          <button className="btn pri" onClick={() => { if (!audioRef.current) audioRef.current = new Audio(); playAyah(audioRef.current, reciter, num, ayahIdx + 1, {}); }}>
             <Play size={16} /> اسمع الآية — {reciterName(reciter)}
           </button>
         </div>

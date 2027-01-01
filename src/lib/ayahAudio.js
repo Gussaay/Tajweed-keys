@@ -1,9 +1,12 @@
 // Real recitation only, named reciters, waqf/free app use. No TTS.
-// Husary: EveryAyah per-ayah files. Sudanese reciters (Muhammad Othman
-// Haj Ali, Ahmed Muhammad Taher, Abdulhaleem Hussain): full-surah
-// recordings on archive.org seeked per ayah using timings from
-// Dafa-Alla/sudanese-reciters-ayah-by-ayah (CC BY-NC-ND 4.0, free only).
+// Husary: EveryAyah per-ayah files (all 114 surahs).
+// Sudanese reciters (Muhammad Othman Haj Ali, Ahmed Muhammad Taher,
+// Abdulhaleem Hussain): full-surah recordings on archive.org seeked
+// per ayah using timings for all 114 surahs, loaded lazily from
+// public/timings/<id>.json (Dafa-Alla/sudanese-reciters-ayah-by-ayah,
+// CC BY-NC-ND 4.0, free only, reciter named).
 import { SUDANESE_RECITERS } from '../data/reciters';
+import { SURAH_META } from '../data/surahs';
 
 export const RECITER_OPTIONS = [
   { id: 'husary', name: 'محمود خليل الحصري' },
@@ -12,10 +15,25 @@ export const RECITER_OPTIONS = [
 export const reciterName = (id) => RECITER_OPTIONS.find((r) => r.id === id)?.name || RECITER_OPTIONS[0].name;
 const pad = (v) => String(v).padStart(3, '0');
 
-// Play one ayah on an <audio> element. onEnded fires when the ayah ends
-// (for chaining a wird portion). Returns false if no timing is known for
-// a Sudanese reciter/surah, so callers can say so honestly.
-export function playAyah(audio, reciterId, surah, ayah, { onEnded, onError } = {}) {
+const timingCache = new Map();
+function loadTimings(id) {
+  if (!timingCache.has(id)) {
+    timingCache.set(id, fetch(`${import.meta.env.BASE_URL}timings/${id}.json`, { cache: 'force-cache' })
+      .then((r) => { if (!r.ok) throw new Error('timings'); return r.json(); })
+      .catch((e) => { timingCache.delete(id); throw e; }));
+  }
+  return timingCache.get(id);
+}
+
+const surahFile = (id, surah) => (id === 'hajali'
+  ? `${pad(surah)} - ${SURAH_META[surah - 1].name}.mp3`
+  : `${pad(surah)}.mp3`);
+
+// Play one ayah on an <audio> element. Async because Sudanese timings
+// load on demand. onEnded fires when the ayah ends (for chaining a
+// wird portion). Resolves false if no timing is known, so callers can
+// say so honestly.
+export async function playAyah(audio, reciterId, surah, ayah, { onEnded, onError } = {}) {
   if (!audio) return false;
   audio.pause();
   audio.ontimeupdate = null;
@@ -26,13 +44,19 @@ export function playAyah(audio, reciterId, surah, ayah, { onEnded, onError } = {
     audio.play().catch(() => onError && onError());
     return true;
   }
-  const timing = sud.surahs[String(surah)];
+  let timing;
+  try {
+    const data = await loadTimings(reciterId);
+    timing = data.suras[pad(surah)];
+  } catch { return false; }
   if (!timing?.ayat[String(ayah)]) return false;
   let endAyah = ayah;
-  while ((timing.joined || []).includes(endAyah) && timing.ayat[String(endAyah + 1)]) endAyah += 1;
+  const joined = timing.joined_to_next || timing.joined || [];
+  while (joined.includes(endAyah) && timing.ayat[String(endAyah + 1)]) endAyah += 1;
   const [start, end] = [timing.ayat[String(ayah)][0], timing.ayat[String(endAyah)][1]];
-  const url = `https://archive.org/download/${sud.item}/${encodeURIComponent(timing.file)}`;
-  if (!audio.src.endsWith(encodeURIComponent(timing.file))) audio.src = url;
+  const file = surahFile(reciterId, surah);
+  const url = `https://archive.org/download/${sud.item}/${encodeURIComponent(file)}`;
+  if (!audio.src.endsWith(encodeURIComponent(file))) audio.src = url;
   audio.onended = null;
   const seek = () => { audio.currentTime = start; audio.play().catch(() => onError && onError()); };
   if (audio.readyState >= 1) seek(); else audio.addEventListener('loadedmetadata', seek, { once: true });
