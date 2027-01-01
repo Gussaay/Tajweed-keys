@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { BAQARAH_AYAHS } from '../data/baqarah';
+import { RECITER_OPTIONS, playAyah, reciterName } from '../lib/ayahAudio';
 
 // «حفظ القرآن — ورد اليوم» — approved 2027-01-01, original design/content
 // inspired by the daily-wird idea only (nothing copied from Sanad).
@@ -34,6 +35,7 @@ export default function Hifz() {
   const [msg, setMsg] = useState('');
   const [typed, setTyped] = useState('');
   const [quizSeed, setQuizSeed] = useState(0);
+  const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const audio = useRef(null);
 
   const surah = SURAHS[si];
@@ -47,17 +49,16 @@ export default function Hifz() {
   const play = (repeat = 1) => {
     let idx = 0; let left = repeat;
     const step = () => {
-      if (!audio.current) return;
       if (idx >= ayahs.length) { left -= 1; if (left > 0) { idx = 0; step(); } return; }
-      audio.current.src = ayahUrl(surah.num, start + idx + 1);
-      audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال'));
+      const ok = playAyah(audio.current, reciter, surah.num, start + idx + 1, { onEnded: step, onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
+      if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
       idx += 1;
     };
-    if (audio.current) audio.current.onended = step;
     step();
   };
   const playOne = (num, a) => {
-    if (audio.current) { audio.current.onended = null; audio.current.src = ayahUrl(num, a); audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); }
+    const ok = playAyah(audio.current, reciter, num, a, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
+    if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
   };
 
   const markDone = () => {
@@ -116,7 +117,7 @@ export default function Hifz() {
     <div dir="rtl" style={{ maxWidth: 980, margin: 'auto', padding: 16, paddingBottom: 90 }}>
       <audio ref={audio} />
       <h1 style={{ color: '#0b5d4f' }}>🌿 حفظ القرآن — ورد اليوم</h1>
-      <p>ورد صغير كل يوم: اقرأ واسمع تلاوة الشيخ محمود خليل الحصري، ثم سمّع بصوتك فتظهر الكلمات، مع تلميحات واختبار مفاجئ.</p>
+      <p>ورد صغير كل يوم: اقرأ واسمع تلاوة حقيقية، ثم سمّع بصوتك فتظهر الكلمات، مع تلميحات واختبار مفاجئ. القراء: الحصري وقراء سودانيون 🇸🇩.</p>
 
       <div style={card}>
         <label style={{ fontWeight: 700 }}>ابدأ من </label>
@@ -130,6 +131,10 @@ export default function Hifz() {
         <label style={{ fontWeight: 700 }}>آيات الورد </label>
         <select value={portion} onChange={(e) => { setPortion(+e.target.value); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
           {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>{' '}
+        <label style={{ fontWeight: 700 }}>القارئ </label>
+        <select value={reciter} onChange={(e) => { setReciter(e.target.value); localStorage.setItem('tajweed-reciter', e.target.value); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
+          {RECITER_OPTIONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>{' '}
         <span style={{ background: '#faf3d7', color: '#6b5a1e', borderRadius: 999, padding: '4px 10px' }}>ورد اليوم: {new Date().toLocaleDateString('ar-EG')}</span>
         <div style={{ marginTop: 14 }}>{bar(pct)}</div>
@@ -147,8 +152,8 @@ export default function Hifz() {
         <div style={card}>
           <span style={{ background: '#faf3d7', color: '#6b5a1e', borderRadius: 999, padding: '4px 10px' }}>سورة {surah.name} · الآيات {start + 1}–{start + ayahs.length}</span>
           <div style={ayahStyle}>{ayahs.map((a, i) => `${a} ﴿${start + i + 1}﴾`).join(' ')}</div>
-          <p>اسمع بتلاوة الشيخ محمود خليل الحصري (وقف، مجاناً)، وكرر حتى يثبت الورد.{surah.num === 2 ? <> نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a>.</> : ''}</p>
-          <button style={gold} onClick={() => play(1)}>▶ استمع — الحصري</button>{' '}
+          <p>اسمع بتلاوة الشيخ {reciterName(reciter)} (وقف، مجاناً)، وكرر حتى يثبت الورد.{surah.num === 2 ? <> نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a>.</> : ''}</p>
+          <button style={gold} onClick={() => play(1)}>▶ استمع — {reciterName(reciter)}</button>{' '}
           <button style={btn(false)} onClick={() => play(3)}>🔁 كرر ٣ مرات</button>{' '}
           <button style={btn(true)} onClick={() => setTab('recite')}>جاهز للتسميع</button>
         </div>
@@ -190,7 +195,7 @@ export default function Hifz() {
           </div>
           <p>
             <button style={btn(false)} onClick={() => { setQuizSeed((s) => s + 1); setMsg(''); }}>سؤال آخر</button>{' '}
-            <button style={gold} onClick={() => playOne(quiz.s.num, quiz.i + 1)}>▶ اسمع الآية — الحصري</button>
+            <button style={gold} onClick={() => playOne(quiz.s.num, quiz.i + 1)}>▶ اسمع الآية — {reciterName(reciter)}</button>
           </p>
         </div>
       )}

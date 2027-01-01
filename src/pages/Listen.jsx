@@ -5,6 +5,16 @@ import { useEffect, useRef, useState } from 'react';
 // 2026-12-27 (HTTP 206/200 audio/mpeg). Reciters named; free app only.
 // Haflat/ibtihalat: no documented waqf source verified yet -> «قريباً».
 
+const pad3 = (n) => String(n).padStart(3, '0');
+// Sudanese mushafs (waqf, free app only, reciters named): three archive.org
+// full recordings + Alzain and Noreen (al-Duri) via mp3quran.net streams.
+const SUDANESE_MUSHAFS = [
+  { id: 'hajali', name: 'محمد عثمان حاج علي 🇸🇩', url: (s, names) => `https://archive.org/download/z250926_1526xxxs/${encodeURIComponent(`${pad3(s)} - ${names[s - 1]}.mp3`)}` },
+  { id: 'taher', name: 'أحمد محمد طاهر 🇸🇩', url: (s) => `https://archive.org/download/z_201904zzzzzzzzzzzzzzz15/${pad3(s)}.mp3` },
+  { id: 'halim', name: 'عبد الحليم حسين 🇸🇩', url: (s) => `https://archive.org/download/Abdualhaleem-Hussain/${pad3(s)}.mp3` },
+  { id: 'alzain', name: 'الزين محمد أحمد 🇸🇩', base: 'https://server9.mp3quran.net/alzain' },
+  { id: 'nourin', name: 'نورين محمد صديق 🇸🇩 (الدوري)', base: 'https://server16.mp3quran.net/nourin_siddig/Rewayat-Aldori-A-n-Abi-Amr' },
+];
 const RECITERS = [
   { id: 'minsh', name: 'محمد صديق المنشاوي', base: 'https://server10.mp3quran.net/minsh' },
   { id: 'husr', name: 'محمود خليل الحصري', base: 'https://server13.mp3quran.net/husr' },
@@ -14,7 +24,8 @@ const RECITERS = [
 ];
 const SURAHS = ['الفاتحة','البقرة','آل عمران','النساء','المائدة','الأنعام','الأعراف','الأنفال','التوبة','يونس','هود','يوسف','الرعد','إبراهيم','الحجر','النحل','الإسراء','الكهف','مريم','طه','الأنبياء','الحج','المؤمنون','النور','الفرقان','الشعراء','النمل','القصص','العنكبوت','الروم','لقمان','السجدة','الأحزاب','سبأ','فاطر','يس','الصافات','ص','الزمر','غافر','فصلت','الشورى','الزخرف','الدخان','الجاثية','الأحقاف','محمد','الفتح','الحجرات','ق','الذاريات','الطور','النجم','القمر','الرحمن','الواقعة','الحديد','المجادلة','الحشر','الممتحنة','الصف','الجمعة','المنافقون','التغابن','الطلاق','التحريم','الملك','القلم','الحاقة','المعارج','نوح','الجن','المزمل','المدثر','القيامة','الإنسان','المرسلات','النبأ','النازعات','عبس','التكوير','الانفطار','المطففين','الانشقاق','البروج','الطارق','الأعلى','الغاشية','الفجر','البلد','الشمس','الليل','الضحى','الشرح','التين','العلق','القدر','البينة','الزلزلة','العاديات','القارعة','التكاثر','العصر','الهمزة','الفيل','قريش','الماعون','الكوثر','الكافرون','النصر','المسد','الإخلاص','الفلق','الناس'];
 const RADIO = 'https://qurango.net/radio/tarateel';
-const pad = (n) => String(n).padStart(3, '0');
+const pad = pad3;
+const surahUrl = (r, s) => (r.url ? r.url(s, SURAHS) : `${r.base}/${pad(s)}.mp3`);
 
 export default function Listen() {
   const audio = useRef(null);
@@ -42,14 +53,14 @@ export default function Listen() {
     setSrc(url); setTitle(name);
     requestAnimationFrame(() => { audio.current.playbackRate = speed; audio.current.play().then(() => setPlaying(true)).catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); });
   };
-  const playSurah = (r = reciter, s = surah) => play(`${r.base}/${pad(s)}.mp3`, `سورة ${SURAHS[s - 1]} · ${r.name}`);
+  const playSurah = (r = reciter, s = surah) => play(surahUrl(r, s), `سورة ${SURAHS[s - 1]} · ${r.name}`);
   const toggle = () => {
     if (!src) { playSurah(); return; }
     if (playing) { audio.current.pause(); setPlaying(false); }
     else audio.current.play().then(() => setPlaying(true));
   };
   const download = async () => {
-    const url = `${reciter.base}/${pad(surah)}.mp3`;
+    const url = surahUrl(reciter, surah);
     try {
       const cache = await caches.open('tajweed-audio');
       await cache.add(url);
@@ -103,6 +114,13 @@ export default function Listen() {
         {msg && <div style={{ fontSize: 12, marginTop: 8 }}>{msg}</div>}
       </section>
 
+      <h2 className="font-extrabold" style={{ margin: '8px 0' }}>المصاحف السودانية 🇸🇩</h2>
+      <div className="flex gap-2" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
+        {SUDANESE_MUSHAFS.map((r) => (
+          <button key={r.id} onClick={() => { setReciter(r); playSurah(r, surah); }}
+            style={{ borderRadius: 999, padding: '7px 14px', fontSize: 13, fontWeight: 700, background: reciter.id === r.id ? '#0b4f4a' : '#fff', color: reciter.id === r.id ? '#fff' : '#1c2b2a', border: '1px solid #eadfc6' }}>{r.name}</button>
+        ))}
+      </div>
       <div className="flex gap-2" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
         {RECITERS.map((r) => (
           <button key={r.id} onClick={() => { setReciter(r); playSurah(r, surah); }}
@@ -115,7 +133,7 @@ export default function Listen() {
           <b>📻 الإذاعة الحية</b><div style={{ color: '#6b7a76', fontSize: 12, marginTop: 4 }}>تراتيل — بث مباشر الآن · إذاعة القاهرة قريباً</div>
         </button>
         <button onClick={download} style={{ background: '#fff', border: '1px solid #eadfc6', borderRadius: 24, padding: 14, textAlign: 'right' }}>
-          <b>⬇ تنزيل دون اتصال</b><div style={{ color: '#6b7a76', fontSize: 12, marginTop: 4 }}>سورة {SURAHS[surah - 1]} بصوت {reciter.name}{cached[`${reciter.base}/${pad(surah)}.mp3`] ? ` · منزّلة ${cached[`${reciter.base}/${pad(surah)}.mp3`]} MB` : ''}</div>
+          <b>⬇ تنزيل دون اتصال</b><div style={{ color: '#6b7a76', fontSize: 12, marginTop: 4 }}>سورة {SURAHS[surah - 1]} بصوت {reciter.name}{cached[surahUrl(reciter, surah)] ? ` · منزّلة ${cached[surahUrl(reciter, surah)]} MB` : ''}</div>
         </button>
         <div style={{ background: '#fff', border: '1px solid #eadfc6', borderRadius: 24, padding: 14 }}>
           <b>🎙 حفلات نادرة</b><div style={{ color: '#6b7a76', fontSize: 12, marginTop: 4 }}>مصطفى إسماعيل · البنا · عبد الباسط — قريباً بعد توثيق مصدر وقفي</div>
@@ -140,7 +158,7 @@ export default function Listen() {
           </button>
         ))}
       </div>
-      <p style={{ color: '#6b7a76', fontSize: 12, marginTop: 14 }}>الصوت من mp3quran.net وإذاعة تراتيل، بأسماء القراء، للاستخدام المجاني فقط — لا يُباع ولا يدخل تطبيقاً مدفوعاً.</p>
+      <p style={{ color: '#6b7a76', fontSize: 12, marginTop: 14 }}>الصوت من mp3quran.net وarchive.org وإذاعة تراتيل، بأسماء القراء، وقف للاستخدام المجاني فقط — لا يُباع ولا يدخل تطبيقاً مدفوعاً.</p>
     </main>
   );
 }

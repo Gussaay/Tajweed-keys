@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Play, Star } from 'lucide-react';
 import { BAQARAH_AYAHS } from '../data/baqarah';
+import { RECITER_OPTIONS, playAyah as playReciterAyah, reciterName } from '../lib/ayahAudio';
 
 export const SURAHS = [
   { n: 1, name: 'الفاتحة', ayahs: ['بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ', 'الرَّحْمَٰنِ الرَّحِيمِ', 'مَالِكِ يَوْمِ الدِّينِ', 'إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ', 'اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ', 'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ'] },
@@ -36,6 +37,7 @@ export default function Memorize() {
   const [status, setStatus] = useState(loadStatus);
   const [game, setGame] = useState(null); // { queue, i, score }
   const audioRef = useRef(null);
+  const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
 
   const stars = useMemo(
     () => Object.values(status).filter((s) => s === 'mastered').length * 2
@@ -50,10 +52,8 @@ export default function Memorize() {
   };
 
   const playAyah = (surahNo, ayahNo) => {
-    const pad = (v) => String(v).padStart(3, '0');
-    audioRef.current?.pause();
-    audioRef.current = new Audio(`https://everyayah.com/data/Husary_128kbps/${pad(surahNo)}${pad(ayahNo)}.mp3`);
-    audioRef.current.play().catch(() => {});
+    if (!audioRef.current) audioRef.current = new Audio();
+    playReciterAyah(audioRef.current, reciter, surahNo, ayahNo, {});
   };
 
   const startGame = () => {
@@ -85,7 +85,7 @@ export default function Memorize() {
         <button onClick={() => navigate('/')} aria-label="رجوع" className="rounded-full bg-white p-2 shadow"><ArrowRight size={18} /></button>
         <div className="flex-1">
           <h1 className="font-ui text-xl font-extrabold">تحدي الحفظ</h1>
-          <p className="text-sm text-muted font-ui">كلمات ملونة، محو تدريجي، ومراجعة ممتعة — بصوت الشيخ الحصري</p>
+          <p className="text-sm text-muted font-ui">كلمات ملونة، محو تدريجي، ومراجعة ممتعة — بصوت {reciterName(reciter)}</p>
         </div>
         <span className="flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-800">
           <Star size={16} fill="currentColor" /> {stars}
@@ -130,6 +130,12 @@ export default function Memorize() {
             ))}
             <button onClick={startGame} className="rounded-full bg-amber-500 px-3.5 py-1.5 font-ui text-sm font-bold text-white">🎮 لعبة المراجعة</button>
           </div>
+          <div className="flex flex-wrap gap-1.5">
+            {RECITER_OPTIONS.map((r) => (
+              <button key={r.id} onClick={() => { setReciter(r.id); localStorage.setItem('tajweed-reciter', r.id); }} aria-pressed={reciter === r.id}
+                className={`rounded-full px-3.5 py-1.5 font-ui text-sm font-bold ${reciter === r.id ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}>{r.name}</button>
+            ))}
+          </div>
 
           <section className="surface rounded-3xl p-4">
             <label className="flex items-center gap-2 font-ui text-sm font-bold">
@@ -151,9 +157,9 @@ export default function Memorize() {
               <section key={key} className="surface rounded-3xl p-4">
                 <div className="mb-2 flex items-center gap-2">
                   <span className="font-ui text-sm font-extrabold">الآية {ai + 1}</span>
-                  <button onClick={() => playAyah(surah.n, ai + 1)} aria-label="استمع للحصري"
+                  <button onClick={() => playAyah(surah.n, ai + 1)} aria-label="استمع للآية"
                     className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                    <Play size={13} /> الحصري
+                    <Play size={13} /> {reciterName(reciter)}
                   </button>
                   <span className="flex-1" />
                   {STATUS.map((st) => (
@@ -185,7 +191,7 @@ export default function Memorize() {
               <button disabled={page * 10 + 10 >= surah.ayahs.length} onClick={() => { setPage(page + 1); setRevealed({}); }} className="rounded-full bg-white px-4 py-1.5 shadow disabled:opacity-40">التالي</button>
             </div>
           )}
-          <p className="text-center text-xs text-muted font-ui">اضغط أي كلمة ممحية لتظهرها · التلاوة: الشيخ محمود خليل الحصري عبر EveryAyah{surah.n === 2 ? <> · نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a></> : ''}</p>
+          <p className="text-center text-xs text-muted font-ui">اضغط أي كلمة ممحية لتظهرها · التلاوة: الشيخ {reciterName(reciter)} (وقف، مجاناً){surah.n === 2 ? <> · نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a></> : ''}</p>
         </>
       )}
     </main>

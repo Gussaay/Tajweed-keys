@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { RECITER_OPTIONS, playAyah as playReciterAyah, reciterName } from '../lib/ayahAudio';
 
 // «الكلمات القرآنية» — approved preview 2026-12-31, original content.
 // Cards from Al-Fatiha and Al-Baqarah words, adjustable size, coloured diacritics,
@@ -64,11 +65,13 @@ export default function Words() {
   const [custom, setCustom] = useState(() => { try { return localStorage.getItem('words-custom') || ''; } catch { return ''; } });
   const [msg, setMsg] = useState('');
   const [seed, setSeed] = useState(0);
+  const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const audio = useRef(null);
 
   const playAyah = (card) => {
     if (!card.ayah) { setMsg('كلمات المعلم بلا صوت — الصوت عندنا تلاوة حقيقية فقط'); return; }
-    if (audio.current) { audio.current.src = ayahUrl(card.surah || 1, card.ayah); audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); }
+    const ok = playReciterAyah(audio.current, reciter, card.surah || 1, card.ayah, { onError: () => setMsg('تعذّر التشغيل — تحقق من الاتصال') });
+    if (!ok) setMsg('لا توقيت آية لهذا القارئ في هذه السورة بعد — جرّب الحصري');
   };
 
   // Activity questions, regenerated on seed / deck change.
@@ -116,7 +119,7 @@ export default function Words() {
     <div dir="rtl" style={{ maxWidth: 980, margin: 'auto', padding: 16, paddingBottom: 90 }}>
       <audio ref={audio} />
       <h1 style={{ color: '#0b5d4f' }}>🔑 الكلمات القرآنية</h1>
-      <p>بطاقات كلمات كبيرة · تلوين الحركات · مصدر كل كلمة من آيتها · الصوت تلاوة الشيخ محمود خليل الحصري للآية كاملة</p>
+      <p>بطاقات كلمات كبيرة · تلوين الحركات · مصدر كل كلمة من آيتها · الصوت تلاوة حقيقية للآية كاملة — الحصري أو قراء سودانيون 🇸🇩</p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', background: '#fff', border: '1px solid #e3d9bd', borderRadius: 16, padding: 14, marginBottom: 14 }}>
         <label style={{ fontWeight: 700 }}>حجم الكلمة</label>
@@ -124,6 +127,10 @@ export default function Words() {
         <span>{size}</span>
         <button style={btn(false)} onClick={() => setDiacOn(!diacOn)}>تلوين الحركات: {diacOn ? 'يعمل' : 'متوقف'}</button>
         <button style={btn(false)} onClick={() => setShuffleSeed((s) => s + 1)}>خلط البطاقات</button>
+        <label style={{ fontWeight: 700 }}>القارئ</label>
+        <select value={reciter} onChange={(e) => { setReciter(e.target.value); localStorage.setItem('tajweed-reciter', e.target.value); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
+          {RECITER_OPTIONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
         <b style={{ color: '#0b5d4f' }}>النقاط: {score} ⭐</b>
       </div>
 
@@ -146,11 +153,11 @@ export default function Words() {
               <div key={i} onClick={() => playAyah(c)} style={{ background: '#fff', border: '2px solid #e3d9bd', borderRadius: 20, padding: '20px 12px', textAlign: 'center', cursor: 'pointer' }}>
                 <div style={{ fontFamily: "'Amiri Quran','Traditional Arabic',serif", fontSize: size, lineHeight: 1.5, color: '#0b3d34' }}><Paint w={c.w} on={diacOn} /></div>
                 <div style={{ color: '#555', marginTop: 8 }}>{c.m}</div>
-                <span style={{ marginTop: 10, color: '#6b5a1e', fontSize: 14, background: '#faf3d7', borderRadius: 999, padding: '4px 10px', display: 'inline-block' }}>📖 {c.s}{c.ayah ? ' · 🔊 الآية بصوت الحصري' : ''}</span>
+                <span style={{ marginTop: 10, color: '#6b5a1e', fontSize: 14, background: '#faf3d7', borderRadius: 999, padding: '4px 10px', display: 'inline-block' }}>📖 {c.s}{c.ayah ? ` · 🔊 الآية بصوت ${reciterName(reciter)}` : ''}</span>
               </div>
             ))}
           </div>
-          <p>اضغط أي بطاقة لسماع آيتها بتلاوة الشيخ محمود خليل الحصري (وقف، مجاناً). كلمات المعلم بلا صوت.</p>
+          <p>اضغط أي بطاقة لسماع آيتها بتلاوة الشيخ {reciterName(reciter)} (وقف، مجاناً). كلمات المعلم بلا صوت.</p>
         </>
       )}
 
@@ -181,7 +188,7 @@ export default function Words() {
       {tab === 'listen' && (
         <div style={{ background: '#fff', border: '1px solid #e3d9bd', borderRadius: 18, padding: 18 }}>
           <h2>استمع للآية ثم اختر الكلمة التي سمعتها فيها</h2>
-          <button style={{ ...btn(true), background: '#c9a227', color: '#231a00' }} onClick={() => playAyah(listenQ.ans)}>▶ استمع — الحصري</button>
+          <button style={{ ...btn(true), background: '#c9a227', color: '#231a00' }} onClick={() => playAyah(listenQ.ans)}>▶ استمع — {reciterName(reciter)}</button>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 14 }}>
             {listenQ.opts.map((o, i) => (
               <div key={i} style={{ ...opt, fontSize: Math.max(34, size - 14), fontFamily: "'Amiri Quran',serif" }} onClick={() => answer('listen', o === listenQ.ans)}><Paint w={o.w} on={diacOn} /></div>
