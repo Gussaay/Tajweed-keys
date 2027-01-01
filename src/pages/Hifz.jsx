@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { BAQARAH_AYAHS } from '../data/baqarah';
 
 // «حفظ القرآن — ورد اليوم» — approved 2027-01-01, original design/content
 // inspired by the daily-wird idea only (nothing copied from Sanad).
@@ -10,6 +11,7 @@ import { useMemo, useRef, useState } from 'react';
 // honest manual/typed fallback.
 
 const SURAHS = [
+  { name: 'البقرة', num: 2, ayahs: BAQARAH_AYAHS },
   { name: 'الإخلاص', num: 112, ayahs: ['قُلْ هُوَ ٱللَّهُ أَحَدٌ', 'ٱللَّهُ ٱلصَّمَدُ', 'لَمْ يَلِدْ وَلَمْ يُولَدْ', 'وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌ'] },
   { name: 'الفلق', num: 113, ayahs: ['قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ', 'مِن شَرِّ مَا خَلَقَ', 'وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ', 'وَمِن شَرِّ ٱلنَّفَّٰثَٰتِ فِى ٱلْعُقَدِ', 'وَمِن شَرِّ حَاسِدٍ إِذَا حَسَدَ'] },
   { name: 'الناس', num: 114, ayahs: ['قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ', 'مَلِكِ ٱلنَّاسِ', 'إِلَٰهِ ٱلنَّاسِ', 'مِن شَرِّ ٱلْوَسْوَاسِ ٱلْخَنَّاسِ', 'ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ ٱلنَّاسِ', 'مِنَ ٱلْجِنَّةِ وَٱلنَّاسِ'] },
@@ -90,11 +92,12 @@ export default function Hifz() {
   };
 
   const quiz = useMemo(() => {
-    const pool = SURAHS.flatMap((s) => s.ayahs.map((a, i) => ({ s, a, i })));
-    const q = pool[Math.floor(Math.random() * pool.length)];
+    const s = SURAHS[Math.floor(Math.random() * SURAHS.length)];
+    const i = Math.floor(Math.random() * s.ayahs.length);
+    const q = { s, a: s.ayahs[i], i };
     const ws = q.a.split(/\s+/);
     const idx = Math.floor(Math.random() * ws.length);
-    const others = pool.flatMap((x) => x.a.split(/\s+/)).filter((w) => norm(w) !== norm(ws[idx]));
+    const others = [...new Set(s.ayahs.flatMap((a) => a.split(/\s+/)))].filter((w) => norm(w) !== norm(ws[idx]));
     const opts = [ws[idx], ...[...others].sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
     return { ...q, ws, idx, opts };
   }, [quizSeed]); // eslint-disable-line
@@ -120,6 +123,10 @@ export default function Hifz() {
         <select value={si} onChange={(e) => { setSi(+e.target.value); setStart(0); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
           {SURAHS.map((s, i) => <option key={s.num} value={i}>سورة {s.name}</option>)}
         </select>{' '}
+        <label style={{ fontWeight: 700 }}>من الآية </label>
+        <select value={start} onChange={(e) => { setStart(+e.target.value); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
+          {surah.ayahs.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
+        </select>{' '}
         <label style={{ fontWeight: 700 }}>آيات الورد </label>
         <select value={portion} onChange={(e) => { setPortion(+e.target.value); reset(); }} style={{ padding: 10, borderRadius: 12, border: '2px solid #e3d9bd' }}>
           {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -140,7 +147,7 @@ export default function Hifz() {
         <div style={card}>
           <span style={{ background: '#faf3d7', color: '#6b5a1e', borderRadius: 999, padding: '4px 10px' }}>سورة {surah.name} · الآيات {start + 1}–{start + ayahs.length}</span>
           <div style={ayahStyle}>{ayahs.map((a, i) => `${a} ﴿${start + i + 1}﴾`).join(' ')}</div>
-          <p>اسمع بتلاوة الشيخ محمود خليل الحصري (وقف، مجاناً)، وكرر حتى يثبت الورد.</p>
+          <p>اسمع بتلاوة الشيخ محمود خليل الحصري (وقف، مجاناً)، وكرر حتى يثبت الورد.{surah.num === 2 ? <> نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a>.</> : ''}</p>
           <button style={gold} onClick={() => play(1)}>▶ استمع — الحصري</button>{' '}
           <button style={btn(false)} onClick={() => play(3)}>🔁 كرر ٣ مرات</button>{' '}
           <button style={btn(true)} onClick={() => setTab('recite')}>جاهز للتسميع</button>

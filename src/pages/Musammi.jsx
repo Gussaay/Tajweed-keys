@@ -15,7 +15,7 @@ const norm = (w) => w.replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').repla
 
 export default function Musammi() {
   const navigate = useNavigate();
-  const [surah, setSurah] = useState(SURAHS[4]);
+  const [surah, setSurah] = useState(() => SURAHS.find((s) => s.n === 112));
   const [listening, setListening] = useState(false);
   const [pos, setPos] = useState(0); // flat word index reached
   const [slip, setSlip] = useState(null);
@@ -106,8 +106,9 @@ export default function Musammi() {
   };
 
   const startExam = () => {
-    const all = SURAHS.flatMap((s) => s.ayahs.map((text, i) => ({ s, ayahNo: i + 1, text })));
-    setExam({ item: all[Math.floor(Math.random() * all.length)], show: false });
+    const s = SURAHS[Math.floor(Math.random() * SURAHS.length)];
+    const i = Math.floor(Math.random() * s.ayahs.length);
+    setExam({ item: { s, ayahNo: i + 1, text: s.ayahs[i] }, show: false });
   };
 
   return (
@@ -129,12 +130,13 @@ export default function Musammi() {
             className={`rounded-full px-3 py-1 font-ui text-sm ${s.n === surah.n ? 'bg-teal-700 text-white' : 'bg-white shadow'}`}>{s.name}</button>
         ))}
       </div>
+      <p className="text-center font-ui text-sm font-bold opacity-70">سورة {surah.name} · الآية {words[Math.min(pos, words.length - 1)]?.ayah || 1} من {surah.ayahs.length}</p>
       <section className={`rounded-3xl p-5 text-center text-2xl leading-[2.2] ${prayer ? 'bg-white/10' : 'bg-white shadow'}`}>
-        {words.map((x, i) => (
+        {words.slice(Math.max(0, pos - 40), pos + 140).map((x, j) => { const i = Math.max(0, pos - 40) + j; return (
           <span key={i} className={i < pos ? 'text-emerald-600' : slip && i === pos ? 'font-bold text-red-600' : 'opacity-40'}>
             {x.w}{' '}
           </span>
-        ))}
+        ); })}
       </section>
       {slip && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slip}</p>}
       {pos >= words.length && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}

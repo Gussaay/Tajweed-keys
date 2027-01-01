@@ -5,9 +5,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Play, Star } from 'lucide-react';
+import { BAQARAH_AYAHS } from '../data/baqarah';
 
 export const SURAHS = [
   { n: 1, name: 'الفاتحة', ayahs: ['بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', 'الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ', 'الرَّحْمَٰنِ الرَّحِيمِ', 'مَالِكِ يَوْمِ الدِّينِ', 'إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ', 'اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ', 'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ'] },
+  { n: 2, name: 'البقرة', ayahs: BAQARAH_AYAHS },
   { n: 103, name: 'العصر', ayahs: ['وَالْعَصْرِ', 'إِنَّ الْإِنسَانَ لَفِي خُسْرٍ', 'إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَتَوَاصَوْا بِالْحَقِّ وَتَوَاصَوْا بِالصَّبْرِ'] },
   { n: 108, name: 'الكوثر', ayahs: ['إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ', 'فَصَلِّ لِرَبِّكَ وَانْحَرْ', 'إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ'] },
   { n: 111, name: 'المسد', ayahs: ['تَبَّتْ يَدَا أَبِي لَهَبٍ وَتَبَّ', 'مَا أَغْنَىٰ عَنْهُ مَالُهُ وَمَا كَسَبَ', 'سَيَصْلَىٰ نَارًا ذَاتَ لَهَبٍ', 'وَامْرَأَتُهُ حَمَّالَةَ الْحَطَبِ', 'فِي جِيدِهَا حَبْلٌ مِّن مَّسَدٍ'] },
@@ -27,7 +29,8 @@ const loadStatus = () => { try { return JSON.parse(localStorage.getItem(KEY)) ||
 
 export default function Memorize() {
   const navigate = useNavigate();
-  const [surah, setSurah] = useState(SURAHS[4]);
+  const [surah, setSurah] = useState(() => SURAHS.find((s) => s.n === 112));
+  const [page, setPage] = useState(0);
   const [erase, setErase] = useState(0); // 0..100 % of words hidden
   const [revealed, setRevealed] = useState({});
   const [status, setStatus] = useState(loadStatus);
@@ -54,8 +57,12 @@ export default function Memorize() {
   };
 
   const startGame = () => {
-    const all = SURAHS.flatMap((s) => s.ayahs.map((text, i) => ({ surah: s, ayahNo: i + 1, text })));
-    const queue = [...all].sort(() => Math.random() - 0.5).slice(0, 10);
+    // Pick a surah first so Al-Baqarah's 286 ayahs do not swamp the game.
+    const queue = Array.from({ length: 10 }, () => {
+      const s = SURAHS[Math.floor(Math.random() * SURAHS.length)];
+      const i = Math.floor(Math.random() * s.ayahs.length);
+      return { surah: s, ayahNo: i + 1, text: s.ayahs[i] };
+    });
     setGame({ queue, i: 0, score: 0, show: false });
   };
   const answerGame = (known) => {
@@ -116,7 +123,7 @@ export default function Memorize() {
         <>
           <div className="flex flex-wrap gap-1.5">
             {SURAHS.map((s) => (
-              <button key={s.n} onClick={() => { setSurah(s); setRevealed({}); }} aria-pressed={surah.n === s.n}
+              <button key={s.n} onClick={() => { setSurah(s); setRevealed({}); setPage(0); }} aria-pressed={surah.n === s.n}
                 className={`rounded-full px-3.5 py-1.5 font-ui text-sm font-bold ${surah.n === s.n ? 'bg-emerald-700 text-white' : 'bg-white shadow'}`}>
                 {s.name}
               </button>
@@ -137,7 +144,7 @@ export default function Memorize() {
             </div>
           </section>
 
-          {surah.ayahs.map((ayah, ai) => {
+          {surah.ayahs.slice(page * 10, page * 10 + 10).map((ayah, j) => { const ai = page * 10 + j;
             const words = ayah.split(' ');
             const key = `${surah.n}:${ai + 1}`;
             return (
@@ -171,7 +178,14 @@ export default function Memorize() {
               </section>
             );
           })}
-          <p className="text-center text-xs text-muted font-ui">اضغط أي كلمة ممحية لتظهرها · التلاوة: الشيخ محمود خليل الحصري عبر EveryAyah</p>
+          {surah.ayahs.length > 10 && (
+            <div className="flex items-center justify-center gap-2 font-ui text-sm font-bold">
+              <button disabled={page === 0} onClick={() => { setPage(page - 1); setRevealed({}); }} className="rounded-full bg-white px-4 py-1.5 shadow disabled:opacity-40">السابق</button>
+              <span>الآيات {page * 10 + 1}–{Math.min(surah.ayahs.length, page * 10 + 10)} من {surah.ayahs.length}</span>
+              <button disabled={page * 10 + 10 >= surah.ayahs.length} onClick={() => { setPage(page + 1); setRevealed({}); }} className="rounded-full bg-white px-4 py-1.5 shadow disabled:opacity-40">التالي</button>
+            </div>
+          )}
+          <p className="text-center text-xs text-muted font-ui">اضغط أي كلمة ممحية لتظهرها · التلاوة: الشيخ محمود خليل الحصري عبر EveryAyah{surah.n === 2 ? <> · نص البقرة العثماني من <a href="https://tanzil.net" target="_blank" rel="noreferrer">Tanzil Project</a></> : ''}</p>
         </>
       )}
     </main>

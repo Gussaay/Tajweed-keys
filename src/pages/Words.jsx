@@ -1,30 +1,46 @@
 import { useMemo, useRef, useState } from 'react';
 
 // «الكلمات القرآنية» — approved preview 2026-12-31, original content.
-// Cards from Al-Fatiha words, adjustable size, coloured diacritics,
+// Cards from Al-Fatiha and Al-Baqarah words, adjustable size, coloured diacritics,
 // match / complete / listen activities, teacher custom words.
 // Audio: REAL recitation of the ayah containing the word, Sheikh Mahmoud
 // Khalil Al-Husary via EveryAyah (waqf, free app only, reciter named).
 // No synthesised speech. Teacher words have no audio and say so honestly.
 
 const BASE = [
-  { w: 'ٱلْحَمْدُ', m: 'الثناء والشكر لله', s: 'الفاتحة ٢', ayah: 2 },
-  { w: 'رَبِّ', m: 'المالك المربّي المدبّر', s: 'الفاتحة ٢', ayah: 2 },
-  { w: 'ٱلْعَٰلَمِينَ', m: 'جميع الخلق', s: 'الفاتحة ٢', ayah: 2 },
-  { w: 'مَٰلِكِ', m: 'صاحب المُلك والحكم', s: 'الفاتحة ٤', ayah: 4 },
-  { w: 'يَوْمِ', m: 'يوم القيامة', s: 'الفاتحة ٤', ayah: 4 },
-  { w: 'ٱلدِّينِ', m: 'الجزاء والحساب', s: 'الفاتحة ٤', ayah: 4 },
-  { w: 'نَعْبُدُ', m: 'نخصّك بالعبادة', s: 'الفاتحة ٥', ayah: 5 },
-  { w: 'نَسْتَعِينُ', m: 'نطلب العون منك', s: 'الفاتحة ٥', ayah: 5 },
-  { w: 'ٱهْدِنَا', m: 'دلّنا ووفّقنا', s: 'الفاتحة ٦', ayah: 6 },
-  { w: 'ٱلصِّرَٰطَ', m: 'الطريق الواضح', s: 'الفاتحة ٦', ayah: 6 },
-  { w: 'ٱلْمُسْتَقِيمَ', m: 'المعتدل الذي لا عوج فيه', s: 'الفاتحة ٦', ayah: 6 },
-  { w: 'ٱلضَّآلِّينَ', m: 'التائهين عن الحق', s: 'الفاتحة ٧', ayah: 7 },
+  { w: 'ٱلْحَمْدُ', m: 'الثناء والشكر لله', s: 'الفاتحة ٢', ayah: 2, surah: 1 },
+  { w: 'رَبِّ', m: 'المالك المربّي المدبّر', s: 'الفاتحة ٢', ayah: 2, surah: 1 },
+  { w: 'ٱلْعَٰلَمِينَ', m: 'جميع الخلق', s: 'الفاتحة ٢', ayah: 2, surah: 1 },
+  { w: 'مَٰلِكِ', m: 'صاحب المُلك والحكم', s: 'الفاتحة ٤', ayah: 4, surah: 1 },
+  { w: 'يَوْمِ', m: 'يوم القيامة', s: 'الفاتحة ٤', ayah: 4, surah: 1 },
+  { w: 'ٱلدِّينِ', m: 'الجزاء والحساب', s: 'الفاتحة ٤', ayah: 4, surah: 1 },
+  { w: 'نَعْبُدُ', m: 'نخصّك بالعبادة', s: 'الفاتحة ٥', ayah: 5, surah: 1 },
+  { w: 'نَسْتَعِينُ', m: 'نطلب العون منك', s: 'الفاتحة ٥', ayah: 5, surah: 1 },
+  { w: 'ٱهْدِنَا', m: 'دلّنا ووفّقنا', s: 'الفاتحة ٦', ayah: 6, surah: 1 },
+  { w: 'ٱلصِّرَٰطَ', m: 'الطريق الواضح', s: 'الفاتحة ٦', ayah: 6, surah: 1 },
+  { w: 'ٱلْمُسْتَقِيمَ', m: 'المعتدل الذي لا عوج فيه', s: 'الفاتحة ٦', ayah: 6, surah: 1 },
+  { w: 'ٱلضَّآلِّينَ', m: 'التائهين عن الحق', s: 'الفاتحة ٧', ayah: 7, surah: 1 },
 ];
+
+const BAQARAH = [
+  { w: 'ٱلْكِتَٰبُ', m: 'القرآن الكريم', s: 'البقرة ٢', ayah: 2, surah: 2 },
+  { w: 'رَيْبَ', m: 'شكّ', s: 'البقرة ٢', ayah: 2, surah: 2 },
+  { w: 'هُدًى', m: 'هداية وإرشاد', s: 'البقرة ٢', ayah: 2, surah: 2 },
+  { w: 'ٱلْمُتَّقِينَ', m: 'الذين يخافون الله ويطيعونه', s: 'البقرة ٢', ayah: 2, surah: 2 },
+  { w: 'بِٱلْغَيْبِ', m: 'بما غاب عن الحواس', s: 'البقرة ٣', ayah: 3, surah: 2 },
+  { w: 'يُنفِقُونَ', m: 'يتصدقون من مالهم', s: 'البقرة ٣', ayah: 3, surah: 2 },
+  { w: 'ٱلْمُفْلِحُونَ', m: 'الفائزون بالخير', s: 'البقرة ٥', ayah: 5, surah: 2 },
+  { w: 'ٱلْقَيُّومُ', m: 'القائم بنفسه القائم على خلقه', s: 'البقرة ٢٥٥', ayah: 255, surah: 2 },
+  { w: 'سِنَةٌ', m: 'نعاس خفيف', s: 'البقرة ٢٥٥', ayah: 255, surah: 2 },
+  { w: 'كُرْسِيُّهُ', m: 'موضع قدمي الرحمن، وقيل علمه وملكه', s: 'البقرة ٢٥٥', ayah: 255, surah: 2 },
+  { w: 'يَؤُودُهُۥ', m: 'يثقله ويتعبه', s: 'البقرة ٢٥٥', ayah: 255, surah: 2 },
+  { w: 'وُسْعَهَا', m: 'طاقتها وقدرتها', s: 'البقرة ٢٨٦', ayah: 286, surah: 2 },
+];
+const ALL_CARDS = [...BASE, ...BAQARAH];
 const DIAC = /[\u064B-\u0652\u0670]/;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const sample = (a, n) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
-const ayahUrl = (ayah) => `https://everyayah.com/data/Husary_128kbps/001${String(ayah).padStart(3, '0')}.mp3`;
+const ayahUrl = (surah, ayah) => `https://everyayah.com/data/Husary_128kbps/${String(surah).padStart(3, '0')}${String(ayah).padStart(3, '0')}.mp3`;
 
 function Paint({ w, on }) {
   if (!on) return <>{w}</>;
@@ -34,7 +50,13 @@ function Paint({ w, on }) {
 }
 
 export default function Words() {
-  const [deck, setDeck] = useState(BASE);
+  const [filter, setFilter] = useState('all'); // all | 1 | 2
+  const [customCards, setCustomCards] = useState([]);
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+  const deck = useMemo(() => {
+    const base = filter === 'all' ? [...customCards, ...ALL_CARDS] : ALL_CARDS.filter((c) => c.surah === filter);
+    return shuffleSeed ? sample(base, base.length) : base;
+  }, [filter, customCards, shuffleSeed]);
   const [tab, setTab] = useState('cards');
   const [size, setSize] = useState(56);
   const [diacOn, setDiacOn] = useState(true);
@@ -46,7 +68,7 @@ export default function Words() {
 
   const playAyah = (card) => {
     if (!card.ayah) { setMsg('كلمات المعلم بلا صوت — الصوت عندنا تلاوة حقيقية فقط'); return; }
-    if (audio.current) { audio.current.src = ayahUrl(card.ayah); audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); }
+    if (audio.current) { audio.current.src = ayahUrl(card.surah || 1, card.ayah); audio.current.play().catch(() => setMsg('تعذّر التشغيل — تحقق من الاتصال')); }
   };
 
   // Activity questions, regenerated on seed / deck change.
@@ -67,7 +89,7 @@ export default function Words() {
     const withAudio = deck.filter((c) => c.ayah);
     const ans = pick(withAudio.length ? withAudio : deck);
     // Distractors must not be in the same ayah, or they'd also be heard.
-    const others = deck.filter((c) => c !== ans && c.ayah !== ans.ayah);
+    const others = deck.filter((c) => c !== ans && !(c.surah === ans.surah && c.ayah === ans.ayah));
     return { ans, opts: sample([ans, ...sample(others, 3)], 4) };
   }, [deck, seed]); // eslint-disable-line
 
@@ -82,7 +104,7 @@ export default function Words() {
     const words = custom.split(/[،,\n]+/).map((s) => s.trim()).filter(Boolean);
     if (!words.length) { setMsg('اكتب كلمة واحدة على الأقل'); return; }
     try { localStorage.setItem('words-custom', custom); } catch { /* ignore */ }
-    setDeck([...words.map((w) => ({ w, m: 'كلمة المعلم', s: 'من المعلم' })), ...BASE]);
+    setCustomCards(words.map((w) => ({ w, m: 'كلمة المعلم', s: 'من المعلم' }))); setFilter('all');
     setMsg(`أُضيفت ${words.length} كلمة إلى البطاقات والأنشطة ✅ (بلا صوت)`);
     next();
   };
@@ -101,10 +123,15 @@ export default function Words() {
         <input type="range" min="34" max="96" value={size} onChange={(e) => setSize(+e.target.value)} style={{ flex: 1, minWidth: 140, accentColor: '#0b5d4f' }} />
         <span>{size}</span>
         <button style={btn(false)} onClick={() => setDiacOn(!diacOn)}>تلوين الحركات: {diacOn ? 'يعمل' : 'متوقف'}</button>
-        <button style={btn(false)} onClick={() => setDeck(sample(deck, deck.length))}>خلط البطاقات</button>
+        <button style={btn(false)} onClick={() => setShuffleSeed((s) => s + 1)}>خلط البطاقات</button>
         <b style={{ color: '#0b5d4f' }}>النقاط: {score} ⭐</b>
       </div>
 
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+        {[['all', 'كل الكلمات'], [1, 'الفاتحة'], [2, 'البقرة']].map(([id, label]) => (
+          <button key={id} style={btn(filter === id)} onClick={() => { setFilter(id); setMsg(''); next(); }}>{label}</button>
+        ))}
+      </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {[['cards', 'البطاقات'], ['match', 'طابِق'], ['complete', 'أكمِل'], ['listen', 'استمع واختر'], ['teacher', 'كلمات المعلم']].map(([id, label]) => (
           <button key={id} style={btn(tab === id)} onClick={() => { setTab(id); setMsg(''); }}>{label}</button>
@@ -171,7 +198,7 @@ export default function Words() {
           <textarea value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="ٱلرَّحْمَٰنِ، ٱلرَّحِيمِ، ٱهْدِنَا" style={{ width: '100%', minHeight: 80, border: '2px solid #e3d9bd', borderRadius: 12, padding: 12, fontSize: 18 }} />
           <p>
             <button style={btn(true)} onClick={addCustom}>أضف إلى البطاقات والأنشطة</button>{' '}
-            <button style={btn(false)} onClick={() => { setDeck(BASE); setMsg('رجعنا للكلمات الأصلية'); next(); }}>إعادة الكلمات الأصلية</button>
+            <button style={btn(false)} onClick={() => { setCustomCards([]); setFilter('all'); setMsg('رجعنا للكلمات الأصلية'); next(); }}>إعادة الكلمات الأصلية</button>
           </p>
         </div>
       )}

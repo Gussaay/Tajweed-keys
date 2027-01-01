@@ -102,7 +102,7 @@ export default function Home() {
             <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-amber-50 text-amber-600 text-2xl">⭐</span>
             <span className="flex-1 min-w-0">
               <span className="block font-ui font-bold text-base">تحدي الحفظ</span>
-              <span className="block text-xs text-muted mt-0.5 font-ui">سور قصيرة بكلمات ملونة ومحو تدريجي ولعبة مراجعة، بصوت الحصري</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">البقرة وسور قصيرة بكلمات ملونة ومحو تدريجي ولعبة مراجعة، بصوت الحصري</span>
             </span>
             <ChevronLeft size={20} className="text-muted shrink-0" />
           </button>
@@ -138,7 +138,7 @@ export default function Home() {
             <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-emerald-50 text-emerald-700 text-2xl">🔑</span>
             <span className="flex-1 min-w-0">
               <span className="block font-ui font-bold text-base">الكلمات القرآنية</span>
-              <span className="block text-xs text-muted mt-0.5 font-ui">بطاقات كلمات كبيرة بحجم قابل للتعديل وتلوين الحركات وأنشطة وكلمات المعلم</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">بطاقات كلمات من الفاتحة والبقرة بحجم قابل للتعديل وتلوين الحركات وأنشطة وكلمات المعلم</span>
             </span>
             <ChevronLeft size={20} className="text-muted shrink-0" />
           </button>
@@ -151,7 +151,7 @@ export default function Home() {
             <span className="h-12 w-12 shrink-0 rounded-2xl flex items-center justify-center bg-emerald-50 text-emerald-700 text-2xl">🌿</span>
             <span className="flex-1 min-w-0">
               <span className="block font-ui font-bold text-base">حفظ القرآن — ورد اليوم</span>
-              <span className="block text-xs text-muted mt-0.5 font-ui">ورد صغير كل يوم: اقرأ واسمع الحصري، سمّع بصوتك فتظهر الكلمات، واختبار مفاجئ</span>
+              <span className="block text-xs text-muted mt-0.5 font-ui">ورد صغير من البقرة أو سور قصيرة: اقرأ واسمع الحصري، سمّع بصوتك فتظهر الكلمات، واختبار مفاجئ</span>
             </span>
             <ChevronLeft size={20} className="text-muted shrink-0" />
           </button>
