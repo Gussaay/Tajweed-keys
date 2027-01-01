@@ -1,108 +1,186 @@
 // المسمّع (idea from kmbenjel/musammi, AGPL — original implementation):
-// voice recitation teacher. Recite, words turn green as followed, a slip
-// shows «أعِد» with the word in red, «افتح عليّ» plays Husary's ayah from
-// EveryAyah, exam mode, and a dark prayer mode with automatic fath.
-import { useEffect, useRef, useState } from 'react';
+// voice recitation teacher. Each ayah is its own block with its number,
+// the current ayah is highlighted, words turn green as followed, a slip
+// shows «أعِد», «افتح عليّ» reveals + plays the current ayah (named
+// reciter, waqf/free, no TTS), «اختبرني» opens an exam card in view.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Mic, Moon, Play, Square } from 'lucide-react';
 import { SURAH_META } from '../data/surahs';
 import { loadSurah, useSurah } from '../lib/quran';
-import { playAyah as playReciterAyah, RECITER_OPTIONS } from '../lib/ayahAudio';
+import { playAyah as playReciterAyah, prefetchTimings, RECITER_OPTIONS } from '../lib/ayahAudio';
+import { advance, buildUnits } from '../lib/musammiMatch';
 import { startGeminiLive } from '../lib/geminiLive';
 import { SUDANESE_RECITERS } from '../data/reciters';
 
 const RECITERS = RECITER_OPTIONS;
-
-const norm = (w) => w.replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
+const arNum = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
 export default function Musammi() {
   const navigate = useNavigate();
   const [num, setNum] = useState(112);
   const { meta: surah, ayahs: surahAyahs, error: loadError } = useSurah(num);
   const [listening, setListening] = useState(false);
-  const [pos, setPos] = useState(0); // flat word index reached
-  const [slip, setSlip] = useState(null);
+  const [startAyah, setStartAyah] = useState(1);
+  const [heard, setHeard] = useState([]); // every heard token, recomputed from scratch
+  const [manualPos, setManualPos] = useState(null); // tap-to-advance override
   const [prayer, setPrayer] = useState(false);
-  const [exam, setExam] = useState(null);
+  const [exam, setExam] = useState(null); // {state:'loading'|'ready'|'error', item, show}
+  const [fathState, setFathState] = useState(''); // '', 'playing', 'error'
+  const [revealedAyah, setRevealedAyah] = useState(null);
+  const [notice, setNotice] = useState('');
   const recRef = useRef(null);
   const liveRef = useRef(null);
+  const finalTokensRef = useRef([]);
   const [reciter, setReciter] = useState(() => localStorage.getItem('tajweed-reciter') || 'husary');
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('tajweed-gemini-key') || '');
   const audioRef = useRef(null);
   const stallRef = useRef(null);
+  const examRef = useRef(null);
+  const currentAyahRef = useRef(null);
 
-  const words = (surahAyahs || []).flatMap((a, ai) => a.split(' ').filter(Boolean).map((w) => ({ w, ayah: ai + 1 })));
+  const ayahWords = useMemo(
+    () => (surahAyahs || []).map((a, ai) => a.split(' ').filter(Boolean).map((w) => ({ w, ayah: ai + 1 }))),
+    [surahAyahs],
+  );
+  const words = useMemo(() => ayahWords.flat(), [ayahWords]);
+  const units = useMemo(() => buildUnits(words), [words]);
+  const startWord = useMemo(
+    () => ayahWords.slice(0, Math.max(0, startAyah - 1)).reduce((s, a) => s + a.length, 0),
+    [ayahWords, startAyah],
+  );
+  const match = useMemo(() => advance(units, heard), [units, heard]);
+  const pos = manualPos != null ? manualPos : Math.max(startWord, match.wordPos);
+  const slipWord = match.slipWordIndex != null && manualPos == null ? words[match.slipWordIndex]?.w : null;
+  const currentAyah = words[Math.min(pos, Math.max(0, words.length - 1))]?.ayah || startAyah;
+  const done = words.length > 0 && pos >= words.length;
 
-  const playAyah = (ayahNo) => {
-    if (!audioRef.current) audioRef.current = new Audio();
-    playReciterAyah(audioRef.current, reciter, surah.n, ayahNo, {});
+  useEffect(() => { prefetchTimings(reciter); }, [reciter]);
+  useEffect(() => {
+    currentAyahRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [currentAyah]);
+
+  const reset = (ayah = startAyah) => {
+    setHeard([]); finalTokensRef.current = []; setManualPos(null);
+    setRevealedAyah(null); setFathState(''); setNotice('');
+    if (ayah !== startAyah) setStartAyah(ayah);
   };
-  const fath = () => { const cur = words[Math.min(pos, words.length - 1)]; if (cur) playAyah(cur.ayah); };
+
+  const playAyah = async (ayahNo, reciterId = reciter) => {
+    if (!audioRef.current) audioRef.current = new Audio();
+    let failed = false;
+    const ok = await playReciterAyah(audioRef.current, reciterId, surah.n, ayahNo, {
+      onEnded: () => setFathState(''),
+      onError: () => { failed = true; },
+    });
+    return ok && !failed;
+  };
+
+  // «افتح عليّ»: always visible feedback — reveal the ayah, show playing
+  // state, and fall back to Husary with a plain message if the chosen
+  // Sudanese stream cannot play, instead of failing silently.
+  const fath = async () => {
+    if (!words.length) { setNotice('السورة لسة بتحمّل، استنى لحظة'); return; }
+    setRevealedAyah(currentAyah);
+    setFathState('playing'); setNotice('');
+    const ok = await playAyah(currentAyah);
+    if (!ok && reciter !== 'husary') {
+      setNotice('تعذّر تشغيل صوت القارئ المختار، بنشغّل الحصري');
+      const ok2 = await playAyah(currentAyah, 'husary');
+      if (!ok2) { setFathState('error'); setNotice('تعذّر تشغيل الصوت — الآية ظاهرة قدامك، تحقق من الاتصال'); }
+    } else if (!ok) {
+      setFathState('error'); setNotice('تعذّر تشغيل الصوت — الآية ظاهرة قدامك، تحقق من الاتصال');
+    }
+  };
 
   useEffect(() => {
     if (!prayer || !listening) return undefined;
     stallRef.current = setTimeout(fath, 3500);
     return () => clearTimeout(stallRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, prayer, listening]);
 
   const stop = () => { recRef.current?.stop(); liveRef.current?.stop(); liveRef.current = null; setListening(false); };
-  const feedHeard = (text) => {
-    const heard = text.split(/\s+/).map(norm).filter(Boolean);
-    setPos((p) => {
-      let i = p;
-      for (const h of heard) {
-        if (i < words.length && norm(words[i].w) === h) { i += 1; setSlip(null); }
-        else if (i < words.length && h.length > 2) setSlip(words[i].w);
-      }
-      return i;
-    });
-  };
+
   const start = () => {
+    setNotice('');
     if (geminiKey.trim()) {
       localStorage.setItem('tajweed-gemini-key', geminiKey.trim());
       liveRef.current = startGeminiLive({
         apiKey: geminiKey.trim(),
-        onTranscript: feedHeard,
-        onError: () => { setSlip('تعذر الاتصال بـGemini Live، تحقق من المفتاح'); setListening(false); },
+        onTranscript: (text) => setHeard((h) => [...h, ...text.split(/\s+/).filter(Boolean)]),
+        onError: () => { setNotice('تعذر الاتصال بـGemini Live، تحقق من المفتاح'); setListening(false); },
         onClose: () => setListening(false),
       });
       setListening(true);
       return;
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setSlip('المتصفح لا يدعم التعرف على الصوت'); return; }
+    if (!SR) {
+      setNotice('التعرف على الصوت مش متاح في المتصفح ده — دوس على الكلمة عشان تتقدم، أو استخدم مفتاح Gemini Live تحت');
+      return;
+    }
     const rec = new SR();
     rec.lang = 'ar-SA';
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e) => {
-      const heard = [...e.results].map((r) => r[0].transcript).join(' ').split(/\s+/).map(norm).filter(Boolean);
-      setPos((p) => {
-        let i = p;
-        for (const h of heard.slice(-6)) {
-          if (i < words.length && norm(words[i].w) === h) { i += 1; setSlip(null); }
-          else if (i < words.length && h.length > 2) setSlip(words[i].w);
-        }
-        return i;
-      });
+      // Finals are appended once; interim replaces, never double-counts.
+      const interim = [];
+      for (let i = e.resultIndex; i < e.results.length; i += 1) {
+        const tokens = e.results[i][0].transcript.split(/\s+/).filter(Boolean);
+        if (e.results[i].isFinal) finalTokensRef.current.push(...tokens);
+        else interim.push(...tokens);
+      }
+      setHeard([...finalTokensRef.current, ...interim]);
+      setManualPos(null);
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        setNotice('إذن الميكروفون مرفوض — اسمح بيه من إعدادات المتصفح أو التطبيق');
+      }
     };
     rec.onend = () => setListening(false);
     recRef.current = rec;
-    rec.start();
-    setListening(true);
+    try { rec.start(); setListening(true); } catch { setNotice('تعذّر بدء التعرف على الصوت'); }
   };
 
+  // «اختبرني»: card appears immediately in view with loading state;
+  // a failed fetch falls back to the current surah instead of silence.
   const startExam = async () => {
+    setExam({ state: 'loading', show: false });
+    requestAnimationFrame(() => examRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    const pick = (meta, ayahs) => {
+      const i = Math.floor(Math.random() * ayahs.length);
+      setExam({ state: 'ready', show: false, item: { s: meta, ayahNo: i + 1, text: ayahs[i] } });
+    };
     const meta = SURAH_META[Math.floor(Math.random() * SURAH_META.length)];
     try {
       const d = await loadSurah(meta.n);
-      const i = Math.floor(Math.random() * d.ayahs.length);
-      setExam({ item: { s: meta, ayahNo: i + 1, text: d.ayahs[i] }, show: false });
-    } catch { /* offline: no exam */ }
+      pick(meta, d.ayahs);
+    } catch {
+      if (surahAyahs?.length) pick(surah, surahAyahs);
+      else setExam({ state: 'error', show: false });
+    }
+    requestAnimationFrame(() => examRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
   };
 
+  const goToExamAyah = () => {
+    if (!exam?.item) return;
+    setNum(exam.item.s.n);
+    setStartAyah(exam.item.ayahNo);
+    reset(exam.item.ayahNo);
+    setExam(null);
+  };
+
+  // Ayah window: previous ayah, current, next few — each ayah separate.
+  const fromAyah = Math.max(1, currentAyah - 1);
+  const toAyah = Math.min(ayahWords.length, currentAyah + 4);
+  const visibleAyahs = ayahWords.slice(fromAyah - 1, toAyah);
+  let wordCursor = ayahWords.slice(0, fromAyah - 1).reduce((s, a) => s + a.length, 0);
+
   return (
-    <main className={`mx-auto min-h-screen max-w-2xl space-y-4 p-4 ${prayer ? 'bg-black text-white' : ''}`} dir="rtl">
+    <main className={`mx-auto min-h-screen max-w-2xl space-y-4 p-4 pb-28 ${prayer ? 'bg-black text-white' : ''}`} dir="rtl">
       <header className="flex items-center gap-3">
         <button onClick={() => navigate('/')} aria-label="رجوع" className="rounded-full bg-white p-2 shadow"><ArrowRight size={18} /></button>
         <h1 className="flex-1 font-ui text-xl font-extrabold">المسمّع</h1>
@@ -110,46 +188,117 @@ export default function Musammi() {
       </header>
       <div className="flex flex-wrap gap-2">
         {RECITERS.map((r) => (
-          <button key={r.id} onClick={() => { setReciter(r.id); localStorage.setItem('tajweed-reciter', r.id); }}
+          <button key={r.id} onClick={() => { setReciter(r.id); localStorage.setItem('tajweed-reciter', r.id); prefetchTimings(r.id); }}
             className={`rounded-full px-3 py-1 font-ui text-sm ${r.id === reciter ? 'bg-emerald-700 text-white' : 'bg-white shadow'}`}>{r.name}</button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <select value={num} onChange={(e) => { setNum(+e.target.value); setPos(0); setSlip(null); }} aria-label="السورة"
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={num} onChange={(e) => { setNum(+e.target.value); setStartAyah(1); reset(1); }} aria-label="السورة"
           className="rounded-full bg-white px-3 py-1 font-ui text-sm shadow">
           {SURAH_META.map((s) => <option key={s.n} value={s.n}>{s.n}. سورة {s.name}</option>)}
         </select>
+        <label className="font-ui text-sm font-bold">من الآية
+          <select value={startAyah} onChange={(e) => reset(+e.target.value)} aria-label="من الآية"
+            className="mr-1 rounded-full bg-white px-3 py-1 font-ui text-sm shadow">
+            {Array.from({ length: surah.ayahs }, (_, i) => i + 1).map((a) => <option key={a} value={a}>{arNum(a)}</option>)}
+          </select>
+        </label>
       </div>
-      <p className="text-center font-ui text-sm font-bold opacity-70">سورة {surah.name} · الآية {words[Math.min(pos, words.length - 1)]?.ayah || 1} من {surah.ayahs}</p>
+      <p className="text-center font-ui text-sm font-bold opacity-70">
+        سورة {surah.name} · الآية {arNum(currentAyah)} من {arNum(surah.ayahs)}
+        {words.length > 0 && ` · ${arNum(Math.round((Math.min(pos, words.length) / words.length) * 100))}٪`}
+      </p>
+      {words.length > 0 && (
+        <div className="h-2 overflow-hidden rounded-full bg-black/10">
+          <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(Math.min(pos, words.length) / words.length) * 100}%` }} />
+        </div>
+      )}
       {!surahAyahs && <p className="text-center font-ui text-sm font-bold">{loadError ? 'تعذّر تحميل السورة — تحقق من الاتصال' : 'جارٍ تحميل السورة…'}</p>}
-      <section className={`rounded-3xl p-5 text-center text-2xl leading-[2.2] ${prayer ? 'bg-white/10' : 'bg-white shadow'}`}>
-        {words.slice(Math.max(0, pos - 40), pos + 140).map((x, j) => { const i = Math.max(0, pos - 40) + j; return (
-          <span key={i} className={i < pos ? 'text-emerald-600' : slip && i === pos ? 'font-bold text-red-600' : 'opacity-40'}>
-            {x.w}{' '}
-          </span>
-        ); })}
+
+      <section className="space-y-3">
+        {visibleAyahs.map((ayah, vi) => {
+          const ayahNo = fromAyah + vi;
+          const isCurrent = ayahNo === currentAyah && !done;
+          const isDone = ayahNo < currentAyah || done;
+          const startIdx = wordCursor;
+          wordCursor += ayah.length;
+          return (
+            <div key={ayahNo} ref={isCurrent ? currentAyahRef : null}
+              className={`rounded-3xl p-4 text-center text-2xl leading-[2.2] transition ${
+                isCurrent
+                  ? 'bg-amber-50 shadow ring-2 ring-amber-400'
+                  : prayer ? 'bg-white/10' : isDone ? 'bg-emerald-50 shadow' : 'bg-white shadow'}`}>
+              <span className={`mb-1 inline-block rounded-full px-3 py-0.5 font-ui text-xs font-extrabold ${
+                isCurrent ? 'bg-amber-500 text-white' : 'bg-emerald-700/10 text-emerald-800'}`}>
+                الآية {arNum(ayahNo)}
+              </span>
+              <p>
+                {ayah.map((x, j) => {
+                  const i = startIdx + j;
+                  const revealed = revealedAyah === ayahNo;
+                  return (
+                    <span key={i} onClick={() => setManualPos(i + 1)}
+                      className={
+                        i < pos ? 'text-emerald-600'
+                          : slipWord && i === pos ? 'font-bold text-red-600 underline decoration-wavy'
+                            : i === pos && isCurrent ? 'rounded bg-amber-200 px-1 font-bold text-emerald-900'
+                              : revealed ? 'font-bold opacity-90' : 'opacity-40'
+                      }>
+                      {x.w}{' '}
+                    </span>
+                  );
+                })}
+                <span className="font-ui text-lg text-emerald-700">﴿{arNum(ayahNo)}﴾</span>
+              </p>
+            </div>
+          );
+        })}
       </section>
-      {slip && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slip}</p>}
-      {words.length > 0 && pos >= words.length && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
+
+      {slipWord && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slipWord}</p>}
+      {done && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
+      {notice && <p className="rounded-2xl bg-amber-50 p-3 text-center font-ui text-sm font-bold text-amber-800 shadow">{notice}</p>}
+
+      {exam && (
+        <section ref={examRef} className="rounded-3xl bg-violet-50 p-4 text-center shadow ring-2 ring-violet-300">
+          {exam.state === 'loading' && <p className="font-ui font-bold">جارٍ تجهيز سؤال الاختبار…</p>}
+          {exam.state === 'error' && (
+            <>
+              <p className="font-ui font-bold text-red-700">تعذّر تجهيز الاختبار — تحقق من الاتصال</p>
+              <button onClick={startExam} className="mt-2 rounded-full bg-violet-600 px-4 py-1 font-ui font-bold text-white">حاول تاني</button>
+            </>
+          )}
+          {exam.state === 'ready' && (
+            <>
+              <p className="font-ui font-bold">اختبرني: أكمل من سورة {exam.item.s.name} — الآية {arNum(exam.item.ayahNo)}</p>
+              <p className="mt-2 text-2xl leading-[2]">{exam.show ? exam.item.text : `${exam.item.text.split(' ').slice(0, 3).join(' ')}…`}</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {!exam.show && <button onClick={() => setExam({ ...exam, show: true })} className="rounded-full bg-teal-700 px-4 py-1 font-ui font-bold text-white">أظهر الآية</button>}
+                <button onClick={goToExamAyah} className="rounded-full bg-emerald-700 px-4 py-1 font-ui font-bold text-white">سمّعها هنا</button>
+                <button onClick={startExam} className="rounded-full bg-violet-600 px-4 py-1 font-ui font-bold text-white">سؤال جديد</button>
+                <button onClick={() => setExam(null)} className="rounded-full bg-white px-4 py-1 font-ui font-bold shadow">إغلاق</button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       <div className="flex flex-col items-center gap-3">
         <button onClick={listening ? stop : start}
           className={`flex h-24 w-24 items-center justify-center rounded-full text-white shadow-lg ${listening ? 'animate-pulse bg-red-600' : 'bg-teal-700'}`}
           aria-label={listening ? 'إيقاف' : 'ابدأ التسميع'}>
           {listening ? <Square size={34} /> : <Mic size={38} />}
         </button>
-        <div className="flex gap-2">
-          <button onClick={fath} className="flex items-center gap-1 rounded-full bg-amber-500 px-4 py-2 font-ui font-bold text-white"><Play size={16} /> افتح عليّ</button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button onClick={fath} className="flex items-center gap-1 rounded-full bg-amber-500 px-4 py-2 font-ui font-bold text-white">
+            <Play size={16} /> {fathState === 'playing' ? 'بيشغّل الآية…' : 'افتح عليّ'}
+          </button>
           <button onClick={startExam} className="rounded-full bg-violet-600 px-4 py-2 font-ui font-bold text-white">اختبرني</button>
-          <button onClick={() => { setPos(0); setSlip(null); }} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">من الأول</button>
+          <button onClick={() => reset(startAyah)} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">من الأول</button>
         </div>
+        <p className="font-ui text-xs opacity-60">دوس الميكروفون وسمّع، أو دوس على أي كلمة عشان تتقدم يدوياً</p>
       </div>
-      {exam && (
-        <section className="rounded-3xl bg-white p-4 text-center shadow">
-          <p className="font-ui font-bold">أكمل من: {exam.item.s.name} — الآية {exam.item.ayahNo}</p>
-          <p className="mt-2 text-xl">{exam.show ? exam.item.text : `${exam.item.text.split(' ').slice(0, 3).join(' ')}…`}</p>
-          <button onClick={() => setExam({ ...exam, show: true })} className="mt-2 rounded-full bg-teal-700 px-4 py-1 font-ui font-bold text-white">أظهر الآية</button>
-        </section>
-      )}
+
       <label className="block rounded-2xl bg-white p-3 shadow">
         <span className="font-ui text-sm font-bold">مفتاح Gemini Live (اختياري، يبقى على هاتفك)</span>
         <input type="password" value={geminiKey} onChange={(e) => setGeminiKey(e.target.value)}

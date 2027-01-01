@@ -25,6 +25,13 @@ function loadTimings(id) {
   return timingCache.get(id);
 }
 
+// Warm the timings cache when a reciter is chosen, so «افتح عليّ»
+// plays inside the tap instead of after an awaited fetch (mobile
+// WebViews reject play() outside the user gesture, silently).
+export function prefetchTimings(id) {
+  if (SUDANESE_RECITERS[id]) loadTimings(id).catch(() => {});
+}
+
 const surahFile = (id, surah) => (id === 'hajali'
   ? `${pad(surah)} - ${SURAH_META[surah - 1].name}.mp3`
   : `${pad(surah)}.mp3`);
@@ -58,8 +65,22 @@ export async function playAyah(audio, reciterId, surah, ayah, { onEnded, onError
   const url = `https://archive.org/download/${sud.item}/${encodeURIComponent(file)}`;
   if (!audio.src.endsWith(encodeURIComponent(file))) audio.src = url;
   audio.onended = null;
-  const seek = () => { audio.currentTime = start; audio.play().catch(() => onError && onError()); };
-  if (audio.readyState >= 1) seek(); else audio.addEventListener('loadedmetadata', seek, { once: true });
+  let seeked = false;
+  const seek = () => {
+    if (seeked) return; seeked = true;
+    try { audio.currentTime = start; } catch { /* metadata race */ }
+    audio.play().catch(() => onError && onError());
+  };
+  // Prime playback synchronously in the tap gesture, then seek when
+  // metadata lands; waiting for metadata before any play() loses the
+  // gesture in Android WebView and the button looks dead.
+  audio.play().catch(() => {});
+  if (audio.readyState >= 1) seek();
+  else {
+    audio.addEventListener('loadedmetadata', seek, { once: true });
+    audio.addEventListener('canplay', seek, { once: true });
+    setTimeout(seek, 4000);
+  }
   audio.ontimeupdate = () => {
     if (audio.currentTime >= end) { audio.pause(); audio.ontimeupdate = null; if (onEnded) onEnded(); }
   };
