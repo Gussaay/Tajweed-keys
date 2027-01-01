@@ -71,24 +71,36 @@ export function wordMatches(target, heard) {
 
 // Advance through units given every heard token so far (recomputed from
 // scratch each time, so interim results never double-count).
-// Returns { unitPos, wordPos, slipWordIndex }.
-export function advance(units, heardTokens) {
+export function advance(units, heardTokens, startWord = 0) {
   let i = 0;
+  while (i < units.length && units[i].wordIndex < startWord) i++;
+  const skipped = new Set();
   let slip = null;
-  const heard = heardTokens.map(normalizeWord).filter(Boolean);
-  for (const h of heard) {
+  for (const token of heardTokens) {
     if (i >= units.length) break;
-    // heard token may join the next two target units (يا أيها -> ياأيها)
-    if (i + 1 < units.length && wordMatches(units[i].norm + units[i + 1].norm, h)) { i += 2; slip = null; continue; }
-    let matched = -1;
-    for (let skip = 0; skip <= 2 && i + skip < units.length; skip += 1) {
-      if (wordMatches(units[i + skip].norm, h)) { matched = skip; break; }
+    const h = normalizeWord(token);
+    if (!h) continue;
+    const current = units[i];
+    const next = units[i + 1];
+    // Never swallow the next word on a fuzzy prefix match.
+    if (current.norm === h) i++;
+    else if (next && current.ayah === next.ayah && normalizeWord(current.norm + next.norm) === h) i += 2;
+    else if (wordMatches(current.norm, h)) i++;
+    else {
+      // Require an exact normalized match before jumping over words.
+      const gap = [1, 2].find(n => units[i + n]?.norm === h);
+      if (!gap) {
+        if (h.length > 2) slip = current.wordIndex;
+        continue;
+      }
+      for (let k = 0; k < gap; k++) skipped.add(units[i + k].wordIndex);
+      i += gap + 1;
     }
-    if (matched >= 0) { i += matched + 1; slip = null; }
-    else if (h.length > 2) slip = units[i].wordIndex;
+    slip = null;
   }
-  const wordPos = i >= units.length
-    ? (units.length ? units[units.length - 1].wordIndex + 1 : 0)
-    : units[i].wordIndex;
-  return { unitPos: i, wordPos, slipWordIndex: slip };
+  const end = units.length ? units[units.length - 1].wordIndex + 1 : 0;
+  return {
+    unitPos: i, wordPos: units[i]?.wordIndex ?? Math.max(startWord, end),
+    slipWordIndex: slip, skipped: [...skipped],
+  };
 }

@@ -23,7 +23,10 @@ export default function Musammi() {
   const [listening, setListening] = useState(false);
   const [startAyah, setStartAyah] = useState(1);
   const [heard, setHeard] = useState([]); // every heard token, recomputed from scratch
-  const [manualPos, setManualPos] = useState(null); // tap-to-advance override
+  const [anchor, setAnchor] = useState(null);
+  const [hint, setHint] = useState(null);
+  const [confirmed, setConfirmed] = useState([]);
+  const session = useRef(0);
   const [prayer, setPrayer] = useState(false);
   const [exam, setExam] = useState(null); // {state:'loading'|'ready'|'error', item, show}
   const [fathState, setFathState] = useState(''); // '', 'playing', 'error'
@@ -32,7 +35,7 @@ export default function Musammi() {
   const [view, setView] = useState(() => localStorage.getItem('tajweed-musammi-view') || 'ayah');
   const [hideMode, setHideMode] = useState(true);
   const [showErrors, setShowErrors] = useState(false);
-  const [errors, setErrors] = useState([]);
+  const [priorSkips, setPriorSkips] = useState([]);
   const recRef = useRef(null);
   const liveRef = useRef(null);
   const finalTokensRef = useRef([]);
@@ -53,25 +56,36 @@ export default function Musammi() {
     () => ayahWords.slice(0, Math.max(0, startAyah - 1)).reduce((s, a) => s + a.length, 0),
     [ayahWords, startAyah],
   );
-  const match = useMemo(() => advance(units, heard), [units, heard]);
-  const pos = manualPos != null ? manualPos : Math.max(startWord, match.wordPos);
-  const slipWord = match.slipWordIndex != null && manualPos == null ? words[match.slipWordIndex]?.w : null;
+  const origin = anchor ?? startWord;
+  const match = useMemo(() => advance(units, heard, origin), [units, heard, origin]);
+  const pos = match.wordPos;
+  const progress = 100 * Math.max(0, pos - startWord) / Math.max(1, words.length - startWord);
+  const slipWord = words[match.slipWordIndex]?.w;
+  const review = useMemo(() => {
+    const result = advance(units, confirmed, origin);
+    return [...new Set([...priorSkips, ...result.skipped])].sort((a, b) => a - b);
+  }, [units, confirmed, origin, priorSkips]);
+  const missed = useMemo(() => new Set(review), [review]);
   const currentAyah = words[Math.min(pos, Math.max(0, words.length - 1))]?.ayah || startAyah;
   const done = words.length > 0 && pos >= words.length;
 
   useEffect(() => { prefetchTimings(reciter); }, [reciter]);
-  useEffect(() => {
-    if (!slipWord) return;
-    setErrors((e) => (e.some((x) => x.pos === pos) ? e : [...e, { pos, ayah: currentAyah, word: slipWord }]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slipWord, pos]);
+  useEffect(() => () => {
+    session.current++;
+    recRef.current?.abort();
+    liveRef.current?.stop();
+    audioRef.current?.pause();
+  }, []);
   useEffect(() => {
     currentAyahRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [currentAyah]);
 
   const reset = (ayah = startAyah) => {
-    setHeard([]); finalTokensRef.current = []; setManualPos(null);
-    setRevealedAyah(null); setFathState(''); setNotice(''); setErrors([]);
+    stop();
+    audioRef.current?.pause();
+    setHeard([]); setConfirmed([]); finalTokensRef.current = [];
+    setAnchor(null); setHint(null); setShowErrors(false);
+    setRevealedAyah(null); setFathState(''); setNotice(''); setPriorSkips([]);
     if (ayah !== startAyah) setStartAyah(ayah);
   };
 
@@ -103,23 +117,50 @@ export default function Musammi() {
   };
 
   useEffect(() => {
-    if (!prayer || !listening) return undefined;
+    if (!prayer || !listening || done) return undefined;
     stallRef.current = setTimeout(fath, 3500);
     return () => clearTimeout(stallRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, prayer, listening]);
 
-  const stop = () => { recRef.current?.stop(); liveRef.current?.stop(); liveRef.current = null; setListening(false); };
+  const stop = () => {
+    session.current++;
+    recRef.current?.abort();
+    recRef.current = null;
+    liveRef.current?.stop();
+    liveRef.current = null;
+    setHeard(finalTokensRef.current);
+    setListening(false);
+  };
+
+  const seek = (index) => {
+    stop();
+    setPriorSkips(review.filter(i => i < index));
+    setAnchor(Math.max(startWord, index));
+    finalTokensRef.current = [];
+    setConfirmed([]); setHeard([]); setHint(null);
+    setRevealedAyah(null);
+  };
 
   const start = () => {
+    const id = ++session.current;
     setNotice('');
     if (geminiKey.trim()) {
       localStorage.setItem('tajweed-gemini-key', geminiKey.trim());
       liveRef.current = startGeminiLive({
         apiKey: geminiKey.trim(),
-        onTranscript: (text) => setHeard((h) => [...h, ...text.split(/\s+/).filter(Boolean)]),
-        onError: () => { setNotice('تعذر الاتصال بـGemini Live، تحقق من المفتاح'); setListening(false); },
-        onClose: () => setListening(false),
+        onTranscript: (text) => {
+          if (id !== session.current) return;
+          const tokens = [...finalTokensRef.current, ...text.split(/\s+/).filter(Boolean)];
+          finalTokensRef.current = tokens;
+          setConfirmed(tokens); setHeard(tokens);
+        },
+        onError: () => {
+          if (id !== session.current) return;
+          setNotice('تعذر الاتصال بـGemini Live، تحقق من المفتاح');
+          stop();
+        },
+        onClose: () => { if (id === session.current) stop(); },
       });
       setListening(true);
       return;
@@ -133,23 +174,26 @@ export default function Musammi() {
     rec.lang = 'ar-SA';
     rec.continuous = true;
     rec.interimResults = true;
+    const previous = finalTokensRef.current;
     rec.onresult = (e) => {
-      // Finals are appended once; interim replaces, never double-counts.
+      if (id !== session.current) return;
+      const finals = [...previous];
       const interim = [];
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        const tokens = e.results[i][0].transcript.split(/\s+/).filter(Boolean);
-        if (e.results[i].isFinal) finalTokensRef.current.push(...tokens);
-        else interim.push(...tokens);
+      for (const result of Array.from(e.results)) {
+        const tokens = result[0].transcript.split(/\s+/).filter(Boolean);
+        (result.isFinal ? finals : interim).push(...tokens);
       }
-      setHeard([...finalTokensRef.current, ...interim]);
-      setManualPos(null);
+      finalTokensRef.current = finals;
+      setConfirmed(finals);
+      setHeard([...finals, ...interim]);
     };
     rec.onerror = (e) => {
+      if (id !== session.current) return;
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
         setNotice('إذن الميكروفون مرفوض — اسمح بيه من إعدادات المتصفح أو التطبيق');
       }
     };
-    rec.onend = () => setListening(false);
+    rec.onend = () => { if (id === session.current) stop(); };
     recRef.current = rec;
     try { rec.start(); setListening(true); } catch { setNotice('تعذّر بدء التعرف على الصوت'); }
   };
@@ -185,15 +229,16 @@ export default function Musammi() {
   const switchView = (v) => { setView(v); localStorage.setItem('tajweed-musammi-view', v); };
   const skipAyah = () => {
     const next = ayahWords.slice(0, currentAyah).reduce((a, b) => a + b.length, 0);
-    setManualPos(Math.min(next, words.length));
+    seek(Math.min(next, words.length));
     setRevealedAyah(null);
   };
   const wordSpan = (x, i, ayahNo, big = false) => {
     const revealed = revealedAyah === ayahNo;
-    const visible = !hideMode || i < pos || revealed || (slipWord && i === pos);
+    const visible = (hint === pos && pos === i) || !hideMode || i < pos || revealed || (slipWord && i === pos);
     return (
-      <span key={i} onClick={() => setManualPos(i + 1)}
-        className={i < pos ? (big ? 'text-emerald-200' : 'text-emerald-600')
+      <span key={i} onClick={() => seek(i + 1)}
+        className={i < pos && missed.has(i) ? (big ? 'text-amber-200 underline' : 'text-amber-800 underline')
+          : i < pos ? (big ? 'text-emerald-200' : 'text-emerald-600')
           : slipWord && i === pos ? 'font-bold text-red-500 underline decoration-wavy'
             : revealed || !hideMode ? 'font-bold opacity-95'
               : i === pos ? `rounded px-1 ${big ? 'bg-white/20 text-amber-200' : 'bg-amber-200 text-amber-700'}`
@@ -235,11 +280,11 @@ export default function Musammi() {
       </div>
       <p className="text-center font-ui text-sm font-bold opacity-70">
         سورة {surah.name} · الآية {arNum(currentAyah)} من {arNum(surah.ayahs)}
-        {words.length > 0 && ` · ${arNum(Math.round((Math.min(pos, words.length) / words.length) * 100))}٪`}
+        {words.length > 0 && ` · ${arNum(Math.round(progress))}٪`}
       </p>
       {words.length > 0 && (
         <div className="h-2 overflow-hidden rounded-full bg-black/10">
-          <div className="h-full bg-emerald-600 transition-all" style={{ width: `${(Math.min(pos, words.length) / words.length) * 100}%` }} />
+          <div className="h-full bg-emerald-600 transition-all" style={{ width: `${progress}%` }} />
         </div>
       )}
       {words.length > 0 && (
@@ -266,7 +311,7 @@ export default function Musammi() {
           <div className="rounded-t-[2rem] bg-white p-5 text-center text-slate-800">
             <p className="font-ui text-lg font-extrabold">سورة {surah.name}</p>
             <p className="font-ui font-bold opacity-60">{arNum(surah.n)}:{arNum(currentAyah)}</p>
-            <p className="mt-2 font-ui font-bold opacity-70">{listening ? 'جارٍ التحقق من تلاوتك…' : done ? 'أحسنت، أكملت السورة ⭐' : 'دوس الميكروفون وسمّع الآية'}</p>
+            <p className="mt-2 font-ui font-bold opacity-70">{listening ? 'جارٍ تتبّع التلاوة…' : done ? 'وصلت إلى نهاية السورة' : 'دوس الميكروفون وسمّع الآية'}</p>
             <div className="my-3 flex justify-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-slate-300" /><span className={`h-2.5 w-2.5 rounded-full ${listening ? 'animate-pulse bg-teal-600' : 'bg-slate-500'}`} /><span className="h-2.5 w-2.5 rounded-full bg-slate-300" /></div>
             <button onClick={listening ? stop : start} className="w-full rounded-full bg-amber-400 py-3 font-ui text-lg font-extrabold text-teal-900">
               {listening ? <span className="flex items-center justify-center gap-2"><Pause size={20} /> إيقاف مؤقت</span> : 'ابدأ التسميع'}
@@ -294,7 +339,6 @@ export default function Musammi() {
             })}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <button onClick={() => setShowErrors(!showErrors)} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">أخطاء ({arNum(errors.length)})</button>
             <button onClick={() => setHideMode(!hideMode)} className="flex items-center gap-1 rounded-full bg-white px-4 py-2 font-ui font-bold shadow">
               {hideMode ? <><Eye size={16} /> إظهار</> : <><EyeOff size={16} /> إخفاء</>}
             </button>
@@ -303,16 +347,33 @@ export default function Musammi() {
               {listening ? <Square size={26} /> : <Mic size={30} />}
             </button>
           </div>
-          {showErrors && (
-            <div className="mt-3 rounded-2xl bg-red-50 p-3 text-center font-ui font-bold text-red-800">
-              {errors.length === 0 ? 'لا أخطاء مسجلة حتى الآن' : errors.map((e, i) => <p key={i}>الآية {arNum(e.ayah)}: أعِد «{e.word}»</p>)}
-            </div>
-          )}
         </section>
       )}
 
+      {words.length > 0 && (
+        <section className="space-y-2 rounded-2xl bg-white p-3 text-center font-ui text-slate-800 shadow">
+          <div className="flex flex-wrap justify-center gap-2">
+            {!done && <button className="rounded-full bg-amber-100 px-4 py-2 font-bold text-amber-900"
+              aria-pressed={hint === pos} onClick={() => setHint(hint === pos ? null : pos)}>
+              {hint === pos ? 'إخفاء التلميح' : 'تلميح بكلمة'}
+            </button>}
+            <button className="rounded-full bg-teal-50 px-4 py-2 font-bold text-teal-900"
+              aria-expanded={showErrors} onClick={() => setShowErrors(!showErrors)}>
+              للمراجعة ({arNum(review.length)})
+            </button>
+          </div>
+          {showErrors && <>
+            <p className="text-sm">كلمات لم يلتقطها التعرّف الصوتي. هذا ليس تقييمًا لأحكام التجويد.</p>
+            {!review.length && <p>لا توجد كلمات للمراجعة الآن</p>}
+            {review.map(i => <button key={i} onClick={() => reset(words[i].ayah)}
+              className="block w-full rounded-xl bg-amber-50 p-2 text-amber-900">
+              الآية {arNum(words[i].ayah)} · «{words[i].w}» · ابدأ من هذه الآية
+            </button>)}
+          </>}
+        </section>
+      )}
       {slipWord && <p className="text-center font-ui text-lg font-extrabold text-red-600">{prayer ? 'سبحان الله' : 'أعِد'} — {slipWord}</p>}
-      {done && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">أحسنت، أكملت السورة ⭐</p>}
+      {done && <p className="text-center font-ui text-lg font-extrabold text-emerald-700">وصلت إلى نهاية السورة</p>}
       {notice && <p className="rounded-2xl bg-amber-50 p-3 text-center font-ui text-sm font-bold text-amber-800 shadow">{notice}</p>}
 
       {exam && (
@@ -352,7 +413,7 @@ export default function Musammi() {
           <button onClick={startExam} className="rounded-full bg-violet-600 px-4 py-2 font-ui font-bold text-white">اختبرني</button>
           <button onClick={() => reset(startAyah)} className="rounded-full bg-white px-4 py-2 font-ui font-bold shadow">من الأول</button>
         </div>
-        <p className="font-ui text-xs opacity-60">الكلمات مخفية وتظهر لما تقولها صح · دوس الميكروفون وسمّع، أو دوس على كلمة عشان تظهرها</p>
+        <p className="font-ui text-xs opacity-60">اضغط الميكروفون للتسميع. الضغط على كلمة ينقل المؤشر بعدها ويوقف الاستماع.</p>
       </div>
 
       <label className="block rounded-2xl bg-white p-3 shadow">
