@@ -17,6 +17,7 @@ import TeacherBoard from './pages/TeacherBoard';
 import Listen from './pages/Listen';
 import Words from './pages/Words';
 import Hifz from './pages/Hifz';
+import Hadr from './pages/Hadr';
 import Account from './pages/Account';
 import UpdateBanner from './components/UpdateBanner';
 import AdminAccess from './pages/AdminAccess';
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="/listen" element={<Listen />} />
         <Route path="/words" element={<Words />} />
         <Route path="/hifz" element={<Hifz />} />
+        <Route path="/hadr" element={<Hadr />} />
         <Route path="/account" element={<Account />} />
         <Route path="/admin" element={<AdminAccess />} />
         <Route path="*" element={<Navigate to="/" replace />} />
