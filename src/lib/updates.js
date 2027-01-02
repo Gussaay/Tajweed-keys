@@ -11,7 +11,7 @@
 //    installed APK (a native change), the app shows a download prompt.
 //
 // notifyAppReady() must run on every launch, or Capgo rolls the bundle back.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { APP_VERSION, LIVE_UPDATE_URL, NATIVE_VERSION_URL } from '../config';
@@ -36,10 +36,30 @@ export const updateStatus = {
 };
 
 async function getJson(url) {
+  const full = `${url}?t=${Date.now()}`;
+  // Inside the APK the page origin is https://localhost, so a plain fetch to
+  // the hosting domain is cross-origin and dies with "Failed to fetch" when
+  // CORS headers are missing. The native HTTP layer is not bound by CORS;
+  // hosting also sends Access-Control-Allow-Origin for older APKs.
+  if (isNative) {
+    try {
+      const res = await CapacitorHttp.get({
+        url: full,
+        headers: { 'Cache-Control': 'no-cache' },
+        connectTimeout: 15000,
+        readTimeout: 15000,
+      });
+      if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+      return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    } catch (e) {
+      if (/^HTTP /.test(e?.message || '')) throw e;
+      // fall through to fetch
+    }
+  }
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
-    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
+    const res = await fetch(full, { cache: 'no-store', signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } finally {
@@ -85,7 +105,7 @@ export async function checkForUpdates() {
     }
     emit({ checkedAt: Date.now(), error: null });
   } catch (e) {
-    emit({ error: e?.message || 'تعذّر التحقق من التحديثات.' });
+    emit({ error: /failed to fetch|network|abort/i.test(e?.message || '') ? 'تعذّر الاتصال بخادم التحديثات. تحقّق من الإنترنت وحاول تاني.' : (e?.message || 'تعذّر التحقق من التحديثات.') });
   } finally {
     checking = false;
     emit({ checking: false });
